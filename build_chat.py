@@ -49,6 +49,7 @@ B27 = "--27b" in sys.argv
 DUAL = "--dual" in sys.argv
 # The fork's releases (lite.inc): its version, checked against the latest release, and its repository
 APP_VERSION = os.environ.get("GARLIC_VERSION", "").strip().lstrip("v") or None
+APP_DISPLAY_VERSION = os.environ.get("GARLIC_DISPLAY_VERSION", "").strip() or APP_VERSION
 APP_REPO = (os.environ.get("GARLIC_REPO") or os.environ.get("GITHUB_REPOSITORY") or "").strip() or None
 if APP_VERSION and not all(p.isdigit() for p in APP_VERSION.split(".")[:2]) or APP_VERSION and len(APP_VERSION.split(".")) != 2:
     sys.exit("GARLIC_VERSION must look like 1.23 (the package's version has two numbers)")
@@ -146,7 +147,7 @@ def compile_all(b27=B27, flex=FLEX_MIB, lean="--no-lean" not in sys.argv, objdir
         if flex:
             model.append(f"-DGARLIC_FLEX_MIB={flex}")   # (for the log: chat/main.c boot_report)
         if APP_VERSION:
-            model.append(f'-DGARLIC_VERSION="{APP_VERSION}"')   # (settings.inc, lite.inc)
+            model.append(f'-DGARLIC_VERSION="{APP_DISPLAY_VERSION}"')   # (settings.inc, lite.inc)
         if APP_REPO:
             model.append(f'-DGARLIC_REPO="{APP_REPO}"')
         jobs.append((src, objdir / (src.stem + ".o"), [*b.CFLAGS, *MP_FLAGS[:2], *model], True))

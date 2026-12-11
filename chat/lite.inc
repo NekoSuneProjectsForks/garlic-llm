@@ -251,6 +251,15 @@ static int lite_get_file(const char* base, const LiteFile* f, LiteProgress* pr, 
             int r = from < p->size ? http_download(url, part, from, lite_progress, pr, err, errn) : 0;
             pr->done_before = before;
             if (r) return r;
+            int64_t received = file_size(part);
+            if (received < 0 || (uint64_t)received < p->size) {
+                // A response without Content-Length can end early without an HTTP error. Keep the partial
+                // file for the next Range request instead of deleting it as a checksum failure.
+                snprintf(err, errn, "%s part %d ended early (%lld of %llu bytes); retry to resume",
+                         f->name, i, (long long)received, (unsigned long long)p->size);
+                say("lite: %s", err);
+                return -1;
+            }
             char sum[65] = "";
             if (!p->sha[0]) break;
             draw_download(-1, "Checking", f->name, NULL, NULL);

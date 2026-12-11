@@ -222,7 +222,10 @@ int http_download(const char* url, const char* path, uint64_t from, HttpProgress
         snprintf(err, errn, "the server answered %d", status);
         goto done;
     }
-    if (status == 200) have = 0;   // (the server sends the whole file: it starts again)
+    if (status == 200) {
+        if (from) say("http: server ignored resume at %llu bytes; restarting %.200s", (unsigned long long)from, url);
+        have = 0;   // (the server sends the whole file: it starts again)
+    }
     {
         int res = 0;
         size_t len = 0;

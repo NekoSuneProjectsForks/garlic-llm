@@ -24,7 +24,7 @@ This fork ([NekoSuneProjectsForks/garlic-llm](https://github.com/NekoSuneProject
 | **Images** | The console's models read text only. A **vision service** on your network (Ollama with `qwen2.5vl` or `llava`, LM Studio, llama.cpp, OmniRoute, or any OpenAI-compatible API) describes each image, and Garlic's model reads that description. |
 | **MCP tools** | Garlic connects to MCP servers on your network (Streamable HTTP) and the model can call their tools, in the chat on the console, in the web chat and through the API. |
 | **API and web chat** | The API reads `file`, `input_file`, `image_url` and `input_image` content parts, and takes requests of up to 8 MiB (2 MiB with the 27B). The web chat has an attach button (paste and drag-and-drop work too) and a *Tools* switch. |
-| **GitHub Actions** | Every push builds the three lite packages and runs the host tests. *Run workflow* with *release* publishes them as a release, which the app's update check finds. |
+| **GitHub Actions** | Every push and PR builds the three lite packages with an automatically increased version and runs the host tests. Test builds display a `-run123` suffix and include it in the artifact name; release builds omit it. The PS4 package version stays numeric. Install the matching package over the existing app without uninstalling it. *Run workflow* with *release* publishes them as a release, which the app's update check finds. |
 
 ### Set up MCP servers
 

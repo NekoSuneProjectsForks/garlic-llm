@@ -1,7 +1,7 @@
 # Builds the lite packages (no models inside: the app downloads them at its first start) for the PS4, runs the host
 # tests, and (when asked) publishes a release that the app's update check finds.
 #
-# Every push and pull request: tests + the three packages as an artifact (Actions > the run > Artifacts).
+# Every push and pull request: a newer package version, tests + the three packages as an artifact.
 # Run workflow (Actions > Build PS4 packages > Run workflow): the same, and with "release" a GitHub release
 # v<version> with Garlic-LLM-9B-lite.pkg, Garlic-LLM-27B-lite.pkg and Garlic-LLM-lite.pkg (both models).
 name: Build PS4 packages
@@ -13,10 +13,6 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      version:
-        description: "Version of the packages (two numbers, e.g. 1.23). Must be newer than the last release for the update check."
-        required: true
-        default: "1.23"
       release:
         description: "Publish a GitHub release with the packages"
         type: boolean
@@ -33,10 +29,18 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      GARLIC_VERSION: ${{ inputs.version || '1.22' }}
       GARLIC_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # app release tags are used to keep the package version increasing
+
+      - name: Set the package version
+        env:
+          RELEASE_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+        run: |
+          python3 tests/build_version_test.py
+          python3 .github/scripts/build-version.py
 
       - name: Cache the toolchain
         uses: actions/cache@v4
@@ -77,7 +81,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: garlic-llm-lite-${{ env.GARLIC_VERSION }}
+          name: garlic-llm-lite-${{ env.GARLIC_DISPLAY_VERSION }}
           path: out/
           retention-days: 30
 
