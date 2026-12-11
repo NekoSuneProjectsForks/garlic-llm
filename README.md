@@ -20,7 +20,7 @@ This fork ([NekoSuneProjectsForks/garlic-llm](https://github.com/NekoSuneProject
 |---|---|
 | **Lite packages** | The app alone, about 50 MB. At its first start it downloads the models it needs into `/data` (resumable, each part checked against its SHA-256). Updates after that are only the app. |
 | **Updates** | At start the app asks GitHub for this fork's latest release and adds a note to the chat when there is a newer one. *Settings → Updates* downloads that version's lite package and hands it to the console's installer. |
-| **Attachments** | **Touch pad** on the chat screen: pick a file (from `/data/garlic/files`, a USB drive or `/data`), then type your question about it. Code and text files of any kind (`.py`, `.js`, `.json`, `.md`, `.csv`, logs…) go to the model as text, and so does the text of PDF, Word (`.docx`) and PowerPoint (`.pptx`) files. Images go through the vision service (below). |
+| **Attachments** | **Touch pad** on the chat screen: pick a file (from `/data/GarlicLLM/files`, a USB drive or `/data`), then type your question about it. Code and text files of any kind (`.py`, `.js`, `.json`, `.md`, `.csv`, logs…) go to the model as text, and so does the text of PDF, Word (`.docx`) and PowerPoint (`.pptx`) files. Images go through the vision service (below). |
 | **Images** | The console's models read text only. A **vision service** on your network (Ollama with `qwen2.5vl` or `llava`, LM Studio, llama.cpp, OmniRoute, or any OpenAI-compatible API) describes each image, and Garlic's model reads that description. |
 | **MCP tools** | Garlic connects to MCP servers on your network (Streamable HTTP) and the model can call their tools, in the chat on the console, in the web chat and through the API. |
 | **API and web chat** | The API reads `file`, `input_file`, `image_url` and `input_image` content parts, and takes requests of up to 8 MiB (2 MiB with the 27B). The web chat has an attach button (paste and drag-and-drop work too) and a *Tools* switch. |
@@ -28,7 +28,7 @@ This fork ([NekoSuneProjectsForks/garlic-llm](https://github.com/NekoSuneProject
 
 ### Set up MCP servers
 
-Put them in `/data/garlic/mcp.json`, in the same form as Claude Desktop's and Cursor's files, then use *Settings → Tools → Connect again* (or restart the app):
+Put them in `/data/GarlicLLM/mcp.json`, in the same form as Claude Desktop's and Cursor's files, then use *Settings → Tools → Connect again* (or restart the app):
 
 ```json
 {
@@ -47,7 +47,7 @@ Put them in `/data/garlic/mcp.json`, in the same form as Claude Desktop's and Cu
 
 ### Set up the vision service
 
-Put it in `/data/garlic/vision.json`:
+Put it in `/data/GarlicLLM/vision.json`:
 
 ```json
 { "url": "http://192.168.1.10:11434/v1", "model": "qwen2.5vl:7b" }
@@ -63,9 +63,9 @@ Without this file, an image is still attached, but the model is told it cannot s
 
 1. Install `Garlic-LLM-9B-lite.pkg`, `Garlic-LLM-27B-lite.pkg` or `Garlic-LLM-lite.pkg` (both models) from this fork's [releases](https://github.com/NekoSuneProjectsForks/garlic-llm/releases).
 2. Open it. It lists the model files it is missing and their size (about 6 GB for the 9B). ✕ downloads them. ○ stops, and the next start goes on from where it stopped.
-3. The models come from this fork's `models-1.22` release. *Actions → Publish model files* makes that release from the official packages. To download from your own machine instead, serve the same files (`manifest.json` and the parts) over HTTP and put its base URL in `/data/garlic/models_url.txt`.
+3. The models come from this fork's `models-1.22` release. *Actions → Publish model files* makes that release from the official packages. To download from your own machine instead, serve the same files (`manifest.json` and the parts) over HTTP and put its base URL in `/data/GarlicLLM/models_url.txt`.
 
-Model files you already have in `/data` (for example from FTP) are used as they are, and nothing is downloaded for them.
+Downloaded models go to `/data/GarlicLLM/models/`, and this fork's other files live in `/data/GarlicLLM/` too (`mcp.json`, `vision.json`, `files/`, `models_url.txt`). Model files you already have in `/data/GarlicLLM/models/` or in `/data/` (where the original app keeps them) are used as they are, and nothing is downloaded for them.
 
 ### Build on Linux
 

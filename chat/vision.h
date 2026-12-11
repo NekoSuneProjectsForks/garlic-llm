@@ -8,8 +8,9 @@
 #include <stddef.h>
 
 #include "api_proto.h"
+#include "paths.h"
 
-#define VISION_CONFIG "/data/garlic/vision.json"
+#define VISION_CONFIG GARLIC_DIR "/vision.json"
 
 typedef struct {
     char url[512];      // the chat.completions URL (a base URL ending in /v1 gets /chat/completions added)

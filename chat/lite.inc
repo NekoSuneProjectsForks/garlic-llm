@@ -1,12 +1,12 @@
 // The lite package and updates (main.c includes this after settings.inc).
 //
 // Models. A lite package has no weights inside (build_chat.py without --full): at start, before the model loads, the
-// files this program needs are looked for in the package (/app0/models) and in /data, as the engine does. If any is
+// files this program needs are looked for in the package (/app0/models), GARLIC_MODELS and /data, as the engine does. If any is
 // missing, the app offers to download them: MODELS_BASE/manifest.json lists each file with its size, SHA-256 and the
 // parts it is split into (GitHub release files hold up to 2 GiB; .github/workflows/models.yml makes them from the
-// official packages). Each part is downloaded into /data/<file>.dl, checked against its sum, and the download goes on
-// from where it stopped if the app closes (the count of checked parts is in /data/<file>.dl.ok). Once whole, the file
-// takes its place in /data. A mirror on the local network (any web server with the same files) can be named in
+// official packages). Each part is downloaded into GARLIC_MODELS/<file>.dl, checked against its sum, and the download goes on
+// from where it stopped if the app closes (the count of checked parts is in <file>.dl.ok). Once whole, the file
+// takes its place in GARLIC_MODELS. A mirror on the local network (any web server with the same files) can be named in
 // MODELS_URL_FILE, one line with its base URL.
 //
 // Updates. GitHub's API says which release of GARLIC_REPO is the latest; when it is newer than this program a note
@@ -23,8 +23,8 @@
 #endif
 #define MODELS_TAG "models-1.22"   // the release that holds the weights' parts (the weights of 1.22)
 #define MODELS_BASE "https://github.com/" GARLIC_REPO "/releases/download/" MODELS_TAG
-#define MODELS_URL_FILE "/data/garlic/models_url.txt"
-#define UPDATE_FILE "/data/garlic/update.txt"   // "check 0": no check at start-up
+#define MODELS_URL_FILE GARLIC_DIR "/models_url.txt"
+#define UPDATE_FILE GARLIC_DIR "/update.txt"   // "check 0": no check at start-up
 #define UPDATE_PKG "/data/pkg/Garlic-LLM-update.pkg"
 
 // ---- models --------------------------------------------------------------------------------------------------------
@@ -51,13 +51,15 @@ static int64_t disk_free(const char* dir) {
     return (int64_t)s.f_bavail * (int64_t)s.f_bsize;
 }
 
-// Whether a weights file is where the engine looks (the package first, then /data)
+// Whether a weights file is where the engine looks (engine.c weights_locate: the package, GARLIC_MODELS, /data)
 static int lite_have(const char* name) {
-    char p[160];
-    snprintf(p, sizeof(p), "/app0/models/%s", name);
-    if (file_size(p) > 0) return 1;
-    snprintf(p, sizeof(p), "/data/%s", name);
-    return file_size(p) > 0;
+    const char* const dirs[] = {"/app0/models", GARLIC_MODELS, "/data"};
+    for (int i = 0; i < 3; i++) {
+        char p[160];
+        snprintf(p, sizeof(p), "%s/%s", dirs[i], name);
+        if (file_size(p) > 0) return 1;
+    }
+    return 0;
 }
 
 static void models_base(char* out, size_t cap) {
@@ -218,10 +220,12 @@ static void write_int_file(const char* path, int v) {
 // 1 if stopped, -1 on an error (err).
 static int lite_get_file(const char* base, const LiteFile* f, LiteProgress* pr, char* err, size_t errn) {
     char tmp[160], okf[168], part[168], dst[160];
-    snprintf(tmp, sizeof(tmp), "/data/%s.dl", f->name);
+    mkdir(GARLIC_DIR, 0777);
+    mkdir(GARLIC_MODELS, 0777);
+    snprintf(tmp, sizeof(tmp), GARLIC_MODELS "/%s.dl", f->name);
     snprintf(okf, sizeof(okf), "%s.ok", tmp);
     snprintf(part, sizeof(part), "%s.part", tmp);
-    snprintf(dst, sizeof(dst), "/data/%s", f->name);
+    snprintf(dst, sizeof(dst), GARLIC_MODELS "/%s", f->name);
     int checked = read_int_file(okf);
     uint64_t off = 0;
     for (int i = 0; i < checked && i < f->n_parts; i++) off += f->parts[i].size;

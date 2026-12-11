@@ -34,12 +34,12 @@ static OrbisPthread tools_th;
 static char tools_note[256];         // a line for Settings: what the last connection did
 static OrbisPthreadMutex tools_mu;   // the MCP servers are used by the main loop, the API's thread and the start-up's
 
-#define TOOLS_SETTINGS "/data/garlic/tools.txt"   // "mcp 0|1" and "insecure 0|1" lines
+#define TOOLS_SETTINGS GARLIC_DIR "/tools.txt"   // "mcp 0|1" and "insecure 0|1" lines
 
 static void tools_settings_save(void) {
     char s[64];
     int n = snprintf(s, sizeof(s), "mcp %d\ninsecure %d\n", mcp_enabled, http_insecure);
-    mkdir("/data/garlic", 0777);
+    mkdir(GARLIC_DIR, 0777);
     int f = open(TOOLS_SETTINGS, O_WRONLY | O_CREAT | O_TRUNC, 0666);
     if (f >= 0) {
         if (write(f, s, (size_t)n) != n) say("tools: %s not written whole", TOOLS_SETTINGS);

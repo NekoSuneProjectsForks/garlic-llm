@@ -90,7 +90,7 @@ static void update_page(void) {
             update_install();
         } else if (k == r_start) {
             upd_at_start = !upd_at_start;
-            mkdir("/data/garlic", 0777);
+            mkdir(GARLIC_DIR, 0777);
             int f = open(UPDATE_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0666);
             if (f >= 0) {
                 const char* v = upd_at_start ? "check 1\n" : "check 0\n";

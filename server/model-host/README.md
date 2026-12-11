@@ -49,7 +49,7 @@ To serve it on your network only, delete the `cloudflared` service. The address 
 
 ## 4. Point the console at it
 
-On the PS4, make `/data/garlic/models_url.txt` (over FTP) with one line, your address with no `/` at the end:
+On the PS4, make `/data/GarlicLLM/models_url.txt` (over FTP) with one line, your address with no `/` at the end:
 
 ```
 https://models.yourdomain.com

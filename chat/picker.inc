@@ -1,5 +1,5 @@
 // Attaching a file on the console (the touch pad on the chat screen): a list of folders and files, from
-// /data/garlic/files (put files there over FTP), USB drives and /data; the file chosen is read as attach.c does
+// GARLIC_DIR/files (/data/GarlicLLM/files: put files there over FTP), USB drives and /data; the file chosen is read as attach.c does
 // (text, code, PDF, Word; an image is described by the vision service), then the keyboard asks the question that goes
 // with it. Included by main.c after the keyboard.
 
@@ -7,7 +7,7 @@
 
 #define PICK_MAX 256
 #define PICK_FILE_MAX (24u << 20)   // a larger file is not read (the console's memory)
-#define FILES_DIR "/data/garlic/files"
+#define FILES_DIR GARLIC_DIR "/files"
 
 typedef struct {
     char name[128];
@@ -47,7 +47,7 @@ static int pick_file(char* path, size_t cap) {
     static char labels[PICK_MAX + 1][160];
     const char* items[PICK_MAX + 1];
     static const char* const ROOTS[] = {FILES_DIR, "/mnt/usb0", "/mnt/usb1", "/data"};
-    mkdir("/data/garlic", 0777);
+    mkdir(GARLIC_DIR, 0777);
     mkdir(FILES_DIR, 0777);
     char cur[400] = "";   // "": the list of places
     show_chat();

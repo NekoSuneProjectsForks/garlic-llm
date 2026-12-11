@@ -11,8 +11,9 @@
 
 #include "api_proto.h"
 #include "net_http.h"
+#include "paths.h"
 
-#define MCP_CONFIG "/data/garlic/mcp.json"
+#define MCP_CONFIG GARLIC_DIR "/mcp.json"
 #define MCP_MAX_SERVERS 8
 #define MCP_MAX_TOOLS 64
 #define MCP_PROTOCOL "2025-06-18"

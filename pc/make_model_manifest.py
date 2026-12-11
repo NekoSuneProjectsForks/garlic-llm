@@ -7,10 +7,10 @@ manifest.json. Then put the files where the app can fetch them:
   GitHub release   (with --split) gh release create models-1.22 OUT/* --prerelease --latest=false
                    (the app looks there by default: https://github.com/<repo>/releases/download/models-1.22)
   Hugging Face     upload manifest.json and the .bin files to a model repository (no --split: files up to 50 GB), and put
-                   https://huggingface.co/<you>/<repo>/resolve/main in /data/garlic/models_url.txt on the console
+                   https://huggingface.co/<you>/<repo>/resolve/main in /data/GarlicLLM/models_url.txt on the console
   Your own server  any web server (nginx, python -m http.server, a Docker container on a Pi) serving manifest.json and
                    the .bin files (or the parts) from one folder, and its
-                   address, e.g. http://192.168.1.10:8080, in /data/garlic/models_url.txt
+                   address, e.g. http://192.168.1.10:8080, in /data/GarlicLLM/models_url.txt
 
 Run: python pc/make_model_manifest.py <folder with the .bin files> <OUT> [--split]
 """
