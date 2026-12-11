@@ -3,6 +3,7 @@ build/
 __pycache__/
 *.pyc
 shaders/*.o
+upload/
 
 # tools and data that are downloaded, not part of the repository
 toolchain/

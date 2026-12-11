@@ -19,6 +19,7 @@
 #include "ui.h"   // say
 
 #define HTTP_UA "GarlicLLM (PlayStation 4)"   // (GitHub's API refuses requests without one)
+#define HTTP_RESPONSE_HEADER_MAX (32 * 1024)   // GitHub's release redirects exceed the library's default limit
 
 // HTTPS options (Sony's SCE_HTTPS_FLAG_*): turned off together when http_insecure is 1
 #define HTTPS_SERVER_VERIFY 0x01
@@ -68,6 +69,8 @@ int http_init(void) {
         say("http: sceHttpCreateTemplate 0x%08X 0x%08X", (unsigned)tmpl_secure, (unsigned)tmpl_insecure);
         return -1;
     }
+    sceHttpSetResponseHeaderMaxSize(tmpl_secure, HTTP_RESPONSE_HEADER_MAX);
+    sceHttpSetResponseHeaderMaxSize(tmpl_insecure, HTTP_RESPONSE_HEADER_MAX);
     sceHttpsDisableOption(tmpl_insecure, HTTPS_ALL_CHECKS);
     scePthreadMutexInit(&mu, NULL, "garlic_http");
     ready = 0;
@@ -185,7 +188,7 @@ int http_request(const char* method, const char* url, const char* headers, const
     scePthreadMutexUnlock(&mu);
     if (r < 0) {
         say("http: %s %.200s failed (0x%08X)%s", method, url, (unsigned)r,
-            (unsigned)r >> 16 == 0x8043 && !http_insecure ? " (an HTTPS error? Settings can turn the certificate check off)"
+            ((unsigned)r & 0xFFFFF000u) == 0x80435000u && !http_insecure ? " (an HTTPS error? Settings can turn the certificate check off)"
                                                          : "");
         out->status = r;
         return -1;
