@@ -153,6 +153,20 @@ main.e #log{min-height:100%}
 .tg>i{width:.5rem;height:.5rem;border:1.5px solid var(--text-muted);border-radius:50%;transition:background-color .16s,border-color .16s}
 .tg[aria-pressed=true]{border-color:rgba(var(--accent-hi-rgb),.6);background:rgba(var(--accent-rgb),.16);color:var(--accent-hi)}
 .tg[aria-pressed=true]>i{border-color:var(--accent-hi);background:var(--accent-hi)}
+.tg[hidden]{display:none}
+.at{display:inline-grid;place-items:center;width:2rem;height:2rem;border:1px solid var(--line-hi);border-radius:99px;color:var(--text-dim);transition:color .16s,border-color .16s}
+.at:hover{color:var(--accent-hi);border-color:rgba(var(--accent-hi-rgb),.6)}
+.at .i{width:1rem;height:1rem}
+.chips{display:flex;flex-wrap:wrap;gap:.375rem;padding:.375rem 0 .125rem}
+.chips:empty{display:none}
+.chip{display:inline-flex;align-items:center;gap:.25rem;max-width:16rem;height:1.75rem;padding:0 .25rem 0 .625rem;border:1px solid var(--line-hi);border-radius:99px;background:var(--surface-hi);font-size:.75rem;color:var(--text-dim)}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip button{display:inline-grid;place-items:center;width:1.25rem;height:1.25rem;border-radius:50%;color:var(--text-muted)}
+.chip button .i{width:.75rem;height:.75rem}
+.m.u .fl{margin-top:.375rem;font-size:.75rem;opacity:.85}
+.m.tl{margin:.25rem 0 .5rem;padding:.375rem .75rem;border-inline-start:2px solid var(--line-hi);font:500 .75rem var(--mono);color:var(--text-muted);white-space:pre-wrap;word-break:break-word}
+.m.tl b{color:var(--text-dim)}
+.drop{outline:2px dashed rgba(var(--accent-hi-rgb),.6);outline-offset:-8px}
 .mtr{display:flex;align-items:center;gap:.5rem;margin-inline-start:auto;font:500 .75rem var(--mono);color:var(--text-muted);white-space:nowrap}
 .mtr>b{display:block;width:2.5rem;height:3px;overflow:hidden;border-radius:2px;background:var(--line)}
 .mtr>b>i{display:block;width:var(--f,0);height:100%;background:var(--accent-hi);transition:width .3s var(--ease)}
@@ -201,6 +215,7 @@ try{var u=JSON.parse(localStorage.getItem("garlic.ui"));if(u&&u.c)G.theme(u.c);u
 <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
 <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7L14 4.5a3.3 3.3 0 0 1 4.7 4.7L10.2 17.7a1.7 1.7 0 0 1-2.4-2.4L15.5 7.6"/></symbol>
 </svg>
 <div id="app">
 <header class="top">
@@ -212,9 +227,13 @@ try{var u=JSON.parse(localStorage.getItem("garlic.ui"));if(u&&u.c)G.theme(u.c);u
 <div class="dock"><div class="col">
 <div class="bn" id="bn" hidden><i></i><p><b data-t="offT"></b> <span data-t="offH"></span></p></div>
 <form class="cmp" id="form">
+<div class="chips" id="chips"></div>
+<input type="file" id="fi" multiple hidden>
 <textarea id="in" rows="1" autocomplete="off" spellcheck="true" data-tp="ph" dir="auto"></textarea>
 <div class="bar">
+<button type="button" class="at" id="at" data-ta="attach"><svg class="i" aria-hidden="true"><use href="#i-clip"/></svg></button>
 <button type="button" class="tg" id="tg" aria-pressed="false"><i></i><span data-t="think"></span></button>
+<button type="button" class="tg" id="tl" aria-pressed="false" hidden><i></i><span data-t="tools"></span></button>
 <span class="mtr" id="mtr" style="visibility:hidden"><span></span><b><i></i></b></span>
 <button class="go" id="go" disabled><svg class="i up" aria-hidden="true"><use href="#i-up"/></svg><svg class="i sq" aria-hidden="true"><use href="#i-sq"/></svg></button>
 </div>
@@ -289,6 +308,13 @@ undo:["Deshacer","Undo","Desfazer","Отменить","Annuler","Rückgängig","
 newDone:["Nueva conversación iniciada.","New chat started.","Nova conversa iniciada.","Начат новый чат.","Nouvelle discussion commencée.","Neuer Chat gestartet.","بدأت محادثة جديدة.","新しいチャットを始めました。","已开始新对话。","已開始新對話。","새 대화를 시작했어요."],
 err:["La consola respondió con un error:","The console answered with an error:","O console respondeu com um erro:","Консоль ответила ошибкой:","La console a répondu par une erreur :","Die Konsole hat mit einem Fehler geantwortet:","ردّ الجهاز بخطأ:","本体がエラーを返しました：","主机返回了错误：","主機回傳了錯誤：","본체가 오류를 보냈어요:"],
 latest:["Ir al último mensaje","Go to the latest message","Ir para a última mensagem","К последнему сообщению","Aller au dernier message","Zur neuesten Nachricht","انتقل إلى آخر رسالة","最新のメッセージへ","转到最新消息","前往最新訊息","최신 메시지로 이동"],
+attach:["Adjuntar archivos o imágenes","Attach files or images"],
+tools:["Herramientas","Tools"],
+tlOn:["Herramientas activadas: el modelo puede usar las de tus servidores MCP","Tools on: the model may use your MCP servers' tools"],
+tlOff:["Herramientas desactivadas","Tools off"],
+big:["{0}: demasiado grande (4 MB como máximo)","{0}: too large (4 MB at most)"],
+rounds:["Demasiadas rondas de herramientas para una pregunta.","Too many tool rounds for one question."],
+gone:["(Adjunto antes: {0}; esta página ya no lo tiene)","(Attached earlier: {0}; this page no longer has it)"],
 close:["Cerrar","Close","Fechar","Закрыть","Fermer","Schließen","إغلاق","閉じる","关闭","關閉","닫기"]
 };
 var LI=1,NF,NF1;
@@ -302,21 +328,23 @@ function setLang(fallback){
   d.querySelectorAll("[data-tp]").forEach(function(e){e.placeholder=t(e.dataset.tp)});
   d.querySelectorAll("[data-ta]").forEach(function(e){e.setAttribute("aria-label",t(e.dataset.ta));e.title=t(e.dataset.ta)});
   $("new").title=t("new");$("new").setAttribute("aria-label",t("new"));
-  var c=conn;conn="";if(c)setConn(c);thinkUI();genUI();
+  var c=conn;conn="";if(c)setConn(c);thinkUI();genUI();if(typeof toolsUI=="function")toolsUI();
 }
 
 // ---- state ----
 var CTX=16384,MODEL="",UIKEY=false,THINK=lsGet("garlic.think")=="1";
+var TOOLS=[],USE_TOOLS=lsGet("garlic.tools")!="0",FILES=[],TOOL_ROUNDS=8,FILE_MAX=4<<20;
 var conv=[],used=0,gen=null,conn="";
 var app=$("app"),main=$("main"),log=$("log"),inp=$("in"),go=$("go");
 var MOBILE=matchMedia("(hover:none) and (pointer:coarse)").matches;
-try{var sv=JSON.parse(lsGet("garlic.chat")||"null");if(sv&&Array.isArray(sv.m)){conv=sv.m.filter(function(m){return m&&(m.r=="user"||m.r=="assistant")&&typeof m.c=="string"});used=+sv.u||0}}catch(e){}
+try{var sv=JSON.parse(lsGet("garlic.chat")||"null");if(sv&&Array.isArray(sv.m)){conv=sv.m.filter(function(m){return m&&(m.r=="user"||m.r=="assistant"||m.r=="tool")&&typeof m.c=="string"});used=+sv.u||0}}catch(e){}
 inp.value=lsGet("garlic.draft")||"";
 // a reply that never got text is dropped, and an unanswered message goes back to the box
-(function(){var l;while((l=conv[conv.length-1])&&l.r=="assistant"&&!l.c.trim())conv.pop();if(l&&l.r=="user"){conv.pop();if(!inp.value.trim())inp.value=l.c}})();
+(function(){var l;while((l=conv[conv.length-1])&&(l.r=="tool"||l.r=="assistant"&&!l.c.trim()))conv.pop();if(l&&l.r=="user"){conv.pop();if(!inp.value.trim())inp.value=l.c}})();
+function noData(k,v){return k=="d"?undefined:v}   // (the attachments' data stays in this page only)
 function save(){
-  if(!lsSet("garlic.chat",JSON.stringify({m:conv,u:used})))   // (full storage: without the reasoning)
-    lsSet("garlic.chat",JSON.stringify({m:conv.map(function(m){return m.th?{r:m.r,c:m.c,x:m.x,sp:m.sp}:m}),u:used}));
+  if(!lsSet("garlic.chat",JSON.stringify({m:conv,u:used},noData)))   // (full storage: without the reasoning)
+    lsSet("garlic.chat",JSON.stringify({m:conv.map(function(m){return m.th?{r:m.r,c:m.c,x:m.x,sp:m.sp,tc:m.tc}:m}),u:used},noData));
 }
 var saveT=0;function saveSoon(){if(!saveT)saveT=setTimeout(function(){saveT=0;save()},1500)}
 var draftT=0;function saveDraft(){clearTimeout(draftT);draftT=setTimeout(function(){lsSet("garlic.draft",inp.value)},300)}
@@ -395,7 +423,12 @@ function caret(b){var e=b,c;while((c=e.lastChild)&&c.nodeType==1&&!/^(BR|HR)$/.t
 
 // ---- conversation on screen ----
 function el(tag,cls,html){var e=d.createElement(tag);if(cls)e.className=cls;if(html)e.innerHTML=html;return e}
-function userEl(m,fresh){var e=el("div","m u"+(fresh?" new":"")),b=el("div");b.dir="auto";b.textContent=m.c;e.appendChild(b);return e}
+function userEl(m,fresh){
+  var e=el("div","m u"+(fresh?" new":"")),b=el("div");b.dir="auto";b.textContent=m.c;e.appendChild(b);
+  if(m.f&&m.f.length){var f=el("div","fl");f.textContent=m.f.map(function(x){return "\uD83D\uDCCE "+x.n}).join("   ");e.appendChild(f)}
+  return e;
+}
+function toolEl(m){var e=el("div","m tl"),c=String(m.c||"");e.appendChild(el("b")).textContent="\uD83D\uDD27 "+(m.n||"tool");e.appendChild(d.createTextNode(" \u2192 "+(c.length>400?c.slice(0,400)+"\u2026":c)));return e}
 function emptyEl(){
   var e=el("div","empty",'<div class="hero"><span class="tile"><svg viewBox="0 0 100 100" aria-hidden="true"><use href="#bulb"/></svg></span></div><div class="wm">Garlic <span>LLM</span></div><p class="tag"></p><table class="spec"><tbody><tr><th></th><td></td></tr><tr><th></th><td></td></tr><tr><th></th><td></td></tr></tbody></table>');
   var th=e.querySelectorAll("th"),td=e.querySelectorAll("td");
@@ -408,7 +441,11 @@ function emptyEl(){
 function renderAll(){
   log.textContent="";main.classList.toggle("e",!conv.length);
   if(!conv.length){log.appendChild(emptyEl());return}
-  conv.forEach(function(m){if(m.r=="user")log.appendChild(userEl(m));else{var v=replyView(m);v.paint(false);v.done();log.appendChild(v.el)}});
+  conv.forEach(function(m){
+    if(m.r=="user")log.appendChild(userEl(m));
+    else if(m.r=="tool")log.appendChild(toolEl(m));
+    else if(m.c.trim()||!m.tc){var v=replyView(m);v.paint(false);v.done();log.appendChild(v.el)}
+  });
   stick=true;toEnd();
 }
 function append(e){if(main.classList.contains("e")){log.textContent="";main.classList.remove("e")}log.appendChild(e)}
@@ -502,21 +539,34 @@ function loadModels(){
 }
 
 // ---- sending ----
-function wire(){return conv.map(function(m){return {role:m.r,content:m.c}})}
+function part(f){return f.k=="image"?{type:"image_url",image_url:{url:f.d}}:{type:"file",file:{filename:f.n,file_data:f.d}}}
+function wire(){return conv.map(function(m){
+  if(m.r=="tool")return {role:"tool",tool_call_id:m.id,content:m.c};
+  if(m.r=="assistant"&&m.tc)return {role:"assistant",content:m.c||null,tool_calls:m.tc.map(function(c){return {id:c.id,type:"function",function:{name:c.name,arguments:c.args}}})};
+  if(m.r=="user"&&m.f&&m.f.length){
+    var c=[{type:"text",text:m.c}];
+    m.f.forEach(function(f){if(f.d)c.push(part(f));else c[0].text+="\n\n"+t("gone",f.n)});
+    return {role:"user",content:c};
+  }
+  return {role:m.r,content:m.c};
+})}
 function send(){
-  var text=inp.value.trim();if(!text||gen)return;
+  var text=inp.value.trim();if(!text&&!FILES.length||gen)return;
   inp.value="";size();saveDraft();lsSet("garlic.draft","");
   var u={r:"user",c:text},a={r:"assistant",c:""};
+  if(FILES.length){u.f=FILES;FILES=[];chips()}
   conv.push(u);save();
   var ue=userEl(u,true),v=replyView(a,true);append(ue);append(v.el);
   stick=true;toEnd();
-  gen={a:a,v:v,u:u,ue:ue,text:text,phase:"pend",nr:0,nc:0,lostN:0};genUI();
+  gen={a:a,v:v,u:u,ue:ue,text:text,phase:"pend",nr:0,nc:0,lostN:0,calls:[],round:0};genUI();
   v.state("read");request();
 }
 function request(){
   var g=gen;if(!g)return;
   g.phase="pend";g.t0=performance.now();g.ctrl=new AbortController();
-  var body=JSON.stringify({model:MODEL||"Garlic",messages:wire(),stream:true,stream_options:{include_usage:true},chat_template_kwargs:{enable_thinking:THINK}});
+  var req={model:MODEL||"Garlic",messages:wire(),stream:true,stream_options:{include_usage:true},chat_template_kwargs:{enable_thinking:THINK}};
+  if(USE_TOOLS&&TOOLS.length)req.tools=TOOLS;   // (the console's MCP tools: the calls come back and run below)
+  var body=JSON.stringify(req);
   health();
   fetch("/v1/chat/completions",{method:"POST",headers:hdrs(1),body:body,signal:g.ctrl.signal,cache:"no-store"}).then(function(r){
     if(gen!=g)return;
@@ -540,6 +590,10 @@ function stream(g,r){
     var dl=ch.delta||{};
     if(dl.reasoning_content)delta(g,"th",dl.reasoning_content);
     if(dl.content)delta(g,"c",dl.content);
+    if(dl.tool_calls)dl.tool_calls.forEach(function(tc){
+      var i=tc.index|0,c=g.calls[i]||(g.calls[i]={id:"",name:"",args:""});
+      if(tc.id)c.id=tc.id;if(tc.function){if(tc.function.name)c.name+=tc.function.name;if(tc.function.arguments)c.args+=tc.function.arguments}
+    });
     if(ch.finish_reason)g.fin=ch.finish_reason;
   }
   function pump(){
@@ -574,11 +628,72 @@ addEventListener("pagehide",function(){leaving=true;if(gen)save()});
 addEventListener("pageshow",function(e){if(e.persisted){leaving=false;if(gen)stop()}});
 function restore(text){if(!inp.value.trim()){inp.value=text;size();upd();saveDraft()}}
 function drop(g){   // the message got no answer: off the screen and the history, back into the box
-  var i=conv.indexOf(g.a);if(i>=0)conv.splice(i,1);i=conv.indexOf(g.u);if(i>=0)conv.splice(i,1);
+  var i=conv.indexOf(g.a);if(i>=0)conv.splice(i,1);
+  if(g.round){g.v.el.remove();save();return}   // (after tool rounds the question and the calls stay)
+  i=conv.indexOf(g.u);if(i>=0)conv.splice(i,1);
   g.ue.remove();g.v.el.remove();if(!conv.length)renderAll();restore(g.text);save();
 }
+// The reply asked for tools: each one runs on the console (POST /garlic/mcp/call), its result goes into the
+// conversation, and the model is asked again with them
+function runTools(g){
+  var a=g.a;
+  a.tc=g.calls.filter(Boolean).map(function(c,i){return {id:c.id||("call_"+i),name:c.name,args:c.args||"{}"}});
+  if(conv.indexOf(a)<0)conv.push(a);
+  if(a.c.trim()){g.v.paint(false);g.v.done()}else g.v.el.remove();
+  if(++g.round>TOOL_ROUNDS){gen=null;genUI();toast(t("rounds"));save();return}
+  g.phase="tools";
+  var p=Promise.resolve();
+  a.tc.forEach(function(c){p=p.then(function(){
+    if(gen!=g)return;
+    var m={r:"tool",id:c.id,n:c.name,c:"\u2026"},te=toolEl(m);append(te);follow();
+    return fetch("/garlic/mcp/call",{method:"POST",headers:hdrs(1),body:JSON.stringify({name:c.name,arguments:c.args}),signal:g.ctrl.signal,cache:"no-store"})
+      .then(function(r){return r.json().catch(function(){return null})})
+      .then(function(j){return j&&j.content!=null?(j.is_error?"Error: ":"")+j.content:"Error: "+(j&&j.error&&j.error.message||"the tool did not answer")},
+            function(){return "Error: the tool could not be called"})
+      .then(function(res){if(gen!=g)return;m.c=res;conv.push(m);te.replaceWith(toolEl(m));save();follow()});
+  })});
+  p.then(function(){
+    if(gen!=g)return;
+    var a2={r:"assistant",c:""},v2=replyView(a2,true);append(v2.el);follow();
+    g.a=a2;g.v=v2;g.calls=[];g.fin=null;g.tf=g.tc=g.tr=g.tl=0;g.nr=g.nc=0;g.usage=null;g.err=null;
+    v2.state("read");request();
+  });
+}
+
+// ---- attachments: images made smaller in the page (the console reads 1 MiB requests and the vision service is
+// faster with them), other files as they are
+function chips(){
+  var c=$("chips");c.textContent="";
+  FILES.forEach(function(f,i){
+    var e=el("span","chip");e.appendChild(el("span")).textContent=(f.k=="image"?"\uD83D\uDDBC ":"\uD83D\uDCCE ")+f.n;
+    var b=el("button","",ic("x"));b.type="button";b.title=t("close");b.onclick=function(){FILES.splice(i,1);chips()};e.appendChild(b);c.appendChild(e);
+  });
+  upd();
+}
+function shrink(f){return new Promise(function(res){
+  var u=URL.createObjectURL(f),im=new Image();
+  im.onload=function(){var s=Math.min(1,1280/Math.max(im.width,im.height)),c=d.createElement("canvas");
+    c.width=Math.max(1,Math.round(im.width*s));c.height=Math.max(1,Math.round(im.height*s));
+    var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+    URL.revokeObjectURL(u);res(c.toDataURL("image/jpeg",.85))};
+  im.onerror=function(){URL.revokeObjectURL(u);res(null)};
+  im.src=u;
+})}
+function readURL(f){return new Promise(function(res){var r=new FileReader();r.onload=function(){res(r.result)};r.onerror=function(){res(null)};r.readAsDataURL(f)})}
+function addFiles(list){
+  Array.prototype.forEach.call(list||[],function(f){
+    var img=/^image\//.test(f.type)&&!/svg/.test(f.type);
+    if(!img&&f.size>FILE_MAX){toast(t("big",f.name));return}
+    (img?shrink(f).then(function(u){return u||(f.size<=FILE_MAX?readURL(f):null)}):readURL(f)).then(function(u){
+      if(!u){toast(t("big",f.name));return}
+      FILES.push({n:f.name||"image",k:img?"image":"file",d:u});chips();
+    });
+  });
+}
 function finish(g,how){
-  if(gen!=g)return;gen=null;cancelAnimationFrame(g.raf);genUI();
+  if(gen!=g)return;
+  if(how=="ok"&&g.fin=="tool_calls"&&g.calls.length){runTools(g);return}
+  gen=null;cancelAnimationFrame(g.raf);genUI();
   var a=g.a,u=g.usage;
   if(how=="cancel"||!a.c.trim()&&how=="stop"){drop(g);health();return}
   if(!a.c.trim()&&how!="ok"){fail2(g,g.err,how=="lost"?"lost":"");return}
@@ -607,7 +722,7 @@ function stop(){
 
 // ---- composer ----
 function size(){inp.style.height="auto";inp.style.height=Math.min(inp.scrollHeight+2,Math.max(96,app.clientHeight*.32))+"px"}
-function upd(){go.disabled=!gen&&!inp.value.trim()}
+function upd(){go.disabled=!gen&&!inp.value.trim()&&!FILES.length}
 function genUI(){app.classList.toggle("gen",!!gen);var l=t(gen?"stop":"send");go.setAttribute("aria-label",l);go.title=l;upd()}
 function thinkUI(){var b=$("tg");b.setAttribute("aria-pressed",THINK);b.title=t(THINK?"tOn":"tOff")}
 function meter(){
@@ -623,6 +738,14 @@ inp.addEventListener("keydown",function(e){
 });
 $("form").onsubmit=function(e){e.preventDefault();if(gen)stop();else send();if(!MOBILE)inp.focus()};
 $("tg").onclick=function(){THINK=!THINK;lsSet("garlic.think",THINK?"1":"0");thinkUI();toast(t(THINK?"tOn":"tOff"))};
+function toolsUI(){var b=$("tl");b.hidden=!TOOLS.length;b.setAttribute("aria-pressed",USE_TOOLS);b.title=t(USE_TOOLS?"tlOn":"tlOff")}
+$("tl").onclick=function(){USE_TOOLS=!USE_TOOLS;lsSet("garlic.tools",USE_TOOLS?"1":"0");toolsUI();toast(t(USE_TOOLS?"tlOn":"tlOff"))};
+$("at").onclick=function(){$("fi").click()};
+$("fi").onchange=function(){addFiles(this.files);this.value=""};
+inp.addEventListener("paste",function(e){var f=e.clipboardData&&e.clipboardData.files;if(f&&f.length){e.preventDefault();addFiles(f)}});
+app.addEventListener("dragover",function(e){if(e.dataTransfer&&Array.prototype.indexOf.call(e.dataTransfer.types,"Files")>=0){e.preventDefault();app.classList.add("drop")}});
+app.addEventListener("dragleave",function(e){if(e.target==app||!app.contains(e.relatedTarget))app.classList.remove("drop")});
+app.addEventListener("drop",function(e){app.classList.remove("drop");if(e.dataTransfer&&e.dataTransfer.files.length){e.preventDefault();addFiles(e.dataTransfer.files)}});
 d.addEventListener("keydown",function(e){if(e.key=="Escape"){if(!$("ov").hidden)$("kx").click();else if(gen)stop()}});
 var toastT;
 function toast(msg,undo){
@@ -709,6 +832,7 @@ getJSON("/garlic/ui",5000).then(function(r){
   }else{G.theme(null);lsDel("garlic.ui")}
   if(!browserLang()&&(langOf(u&&u.lang)||"en")!=LANGS[LI]){setLang(u&&u.lang);renderAll()}   // (the console's language, else English)
   if(UIKEY&&!KEY)askKey(false);else loadModels();
+  getJSON("/garlic/mcp/tools",8000).then(function(r){TOOLS=r.s==200&&r.j&&Array.isArray(r.j.tools)?r.j.tools:[];toolsUI()});
   health();
 });
 })();

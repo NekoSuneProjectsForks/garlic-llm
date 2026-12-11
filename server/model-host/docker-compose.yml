@@ -1,0 +1,40 @@
+# Garlic LLM model host: the files the lite packages download at their first start, served by nginx, optionally
+# through a Cloudflare Tunnel. Works on x86-64 and ARM64 (a Raspberry Pi 5), with docker compose or Dockge.
+# See README.md in this folder.
+services:
+  # Writes models/manifest.json (sizes and SHA-256 of the .bin files) when it is missing, or with REBUILD=1
+  manifest:
+    image: python:3.12-alpine
+    volumes:
+      - ${MODELS_DIR:-./models}:/models
+      - ${MANIFEST_SCRIPT:-../../pc/make_model_manifest.py}:/app/make_model_manifest.py:ro
+    environment:
+      - REBUILD=${REBUILD:-}
+      - SPLIT=${SPLIT:-}
+    command: >
+      sh -c 'if [ -f /models/manifest.json ] && [ -z "$$REBUILD" ]; then echo "manifest.json is there (REBUILD=1 makes it again)";
+             else python /app/make_model_manifest.py /models /models $${SPLIT:+--split}; fi'
+    restart: "no"
+
+  web:
+    image: nginx:alpine
+    depends_on:
+      manifest:
+        condition: service_completed_successfully
+    volumes:
+      - ${MODELS_DIR:-./models}:/models:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${PORT:-8088}:80"     # on your network: http://<this machine>:8088
+    restart: unless-stopped
+
+  # Cloudflare Tunnel: in Cloudflare's dashboard (Zero Trust > Networks > Tunnels) make a tunnel, give it a public
+  # hostname whose service is http://web:80, and put its token in .env as TUNNEL_TOKEN
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    depends_on:
+      - web
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env (or remove this service to serve on your network only)}
+    restart: unless-stopped

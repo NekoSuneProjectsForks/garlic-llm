@@ -1,0 +1,106 @@
+# Builds the lite packages (no models inside: the app downloads them at its first start) for the PS4, runs the host
+# tests, and (when asked) publishes a release that the app's update check finds.
+#
+# Every push and pull request: a newer package version, tests + the three packages as an artifact.
+# Run workflow (Actions > Build PS4 packages > Run workflow): the same, and with "release" a GitHub release
+# v<version> with Garlic-LLM-9B-lite.pkg, Garlic-LLM-27B-lite.pkg and Garlic-LLM-lite.pkg (both models).
+name: Build PS4 packages
+
+on:
+  push:
+    branches: ["**"]
+    tags-ignore: ["**"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish a GitHub release with the packages"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      GARLIC_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # app release tags are used to keep the package version increasing
+
+      - name: Set the package version
+        env:
+          RELEASE_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+        run: |
+          python3 tests/build_version_test.py
+          python3 .github/scripts/build-version.py
+
+      - name: Cache the toolchain
+        uses: actions/cache@v4
+        with:
+          path: toolchain
+          key: ps4-toolchain-${{ hashFiles('.github/scripts/setup-toolchain.sh') }}
+
+      - name: Set up the toolchain
+        run: |
+          ./.github/scripts/setup-toolchain.sh
+          echo "LD_LIBRARY_PATH=$PWD/toolchain/openssl11" >> "$GITHUB_ENV"
+
+      - name: Host tests
+        run: |
+          mkdir -p build
+          python3 tests/lite_download_test.py
+          gcc -std=c99 -Wall -Wextra -g -fsanitize=address,undefined -I chat tests/api_proto_test.c chat/api_proto.c -o build/api_proto_test
+          ./build/api_proto_test
+          gcc -std=gnu99 -Wall -g -fsanitize=address,undefined -I chat tests/attach_test.c chat/attach.c chat/sha256.c chat/mcp.c chat/vision.c chat/api_proto.c -o build/attach_test
+          ./build/attach_test
+
+      - name: Build Garlic LLM 9B (lite)
+        run: |
+          python3 build_chat.py
+          mkdir -p out && cp build/chat/IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg out/Garlic-LLM-9B-lite.pkg
+
+      - name: Build Garlic LLM 27B (lite)
+        run: |
+          python3 build_chat.py --27b
+          cp build/chat/IV0000-PSAI00027_00-PS4LOCALAICHAT27.pkg out/Garlic-LLM-27B-lite.pkg
+
+      - name: Build Garlic LLM with both models (lite)
+        run: |
+          python3 build_chat.py --dual
+          cp build/chat/IV0000-PSAI00001_00-PS4LOCALAICHAT01.pkg out/Garlic-LLM-lite.pkg
+
+      - name: Checksums
+        run: cd out && sha256sum *.pkg | tee SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: garlic-llm-lite-${{ env.GARLIC_DISPLAY_VERSION }}
+          path: out/
+          retention-days: 30
+
+      - name: Publish the release
+        if: ${{ inputs.release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${GARLIC_VERSION}"
+          cat > notes.md <<EOF
+          Lite packages: the app only (about 50 MB). The first start downloads the models into /data (about 6 GB for
+          the 9B, 7 GB for the 27B), and updates after that are only the app.
+
+          - **Garlic-LLM-9B-lite.pkg**: Qwen3.5-9B, with voice and Python
+          - **Garlic-LLM-27B-lite.pkg**: Ternary Bonsai 2.5 27B
+          - **Garlic-LLM-lite.pkg**: both models in one app (Settings > Model switches)
+
+          Install with Debug Settings > Game > Package Installer (GoldHEN), or from the app: Settings > Updates.
+          EOF
+          gh release create "$tag" out/*.pkg out/SHA256SUMS.txt --title "Garlic LLM ${GARLIC_VERSION}" \
+            --notes-file notes.md --target "$GITHUB_SHA" --latest

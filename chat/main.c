@@ -4,7 +4,8 @@
 //
 // Chat: Cross = keyboard, hold Square = talk, Circle = stop the answer, Triangle = new conversation,
 // L2 / R2 = temperature, Up / Down = scroll, OPTIONS = Settings (settings.inc; the system keyboard, e.g. for a USB
-// keyboard, is OPTIONS inside the keyboard), R3 / touch pad = think before answering on / off, L3 = the
+// keyboard, is OPTIONS inside the keyboard), R3 = think before answering on / off, touch pad = attach a
+// file, L3 = the
 // OpenAI-compatible API on / off (api.h).
 // The model weights live in /data (see model.idx), or other weights for the same model in a folder of the models
 // folder (models.h, chosen at start); GPU code, tokenizer and fonts are in the package's assets.
@@ -390,6 +391,12 @@ static void toast(StrId id) {
     say("toast: %s", toast_text);
 }
 
+static void toast_raw(const char* text) {   // (a text that is not one of ui_strings.inc's)
+    toast_text = text;
+    toast_until = now() + 3.0;
+    say("toast: %s", toast_text);
+}
+
 // The newest reply with a complete ```python block (R1 runs it); -1 if none.
 static int code_msg(void) {
     for (int i = n_msgs - 1; i >= 0 && i >= n_msgs - 6; i--) {
@@ -606,6 +613,8 @@ static void show_error(const char* what) {
 // ---- conversation --------------------------------------------------------------------------------------------
 
 static int encode_into(uint32_t* ids, int n, int max, const char* text) { return n + tok_encode(&tok, text, ids + n, max - n); }
+
+#include "tools.inc"   // MCP tools and the vision service for the console's chat
 
 
 // ---- Thinking: the model reasons before it answers (R3 or the touch pad, for the next questions) --------------------
@@ -858,7 +867,8 @@ static void hist_ahead(int tokens) {
 
 // The system prompt goes through the model ahead of time while nothing else runs (a new conversation then starts
 // with pos = its length): a few tokens per call, so the screen keeps moving. sys_pre counts the tokens done.
-static uint32_t sys_ids[2560];   // (one's own instructions are up to 2 KB)
+#define SYS_IDS 16384                 // (one's own instructions are up to 2 KB; the MCP tools' descriptions can be long)
+static uint32_t sys_ids[SYS_IDS];
 static int sys_n, sys_pre;
 
 #define SYSTEM_PROMPT_TEXT tr(S_SYSTEM_PROMPT)
@@ -868,11 +878,20 @@ static int sys_n, sys_pre;
 // The instructions (Settings > Conversation): Garlic's in the interface's language, one's own, or none (0 tokens)
 static int system_ids(uint32_t* ids, int max) {
     const char* text = set_prompt == 1 ? own_prompt : set_prompt == 2 ? "" : SYSTEM_PROMPT_TEXT;
-    if (!text[0]) return 0;
+    int with_tools = tools_active();   // (the MCP servers' tools, then the instructions: Qwen's template)
+    if (!text[0] && !with_tools) return 0;
     int n = 0;
     ids[n++] = IM_START;
     n = encode_into(ids, n, max, "system\n");
-    n = encode_into(ids, n, max - 8, text);
+    if (with_tools) {
+        Sb sys;
+        sb_init(&sys);
+        tools_system(text, &sys);
+        n = sys.oom ? encode_into(ids, n, max - 8, text) : api_encode_text(ids, n, max - 8, sys.p);
+        sb_free(&sys);
+    } else {
+        n = encode_into(ids, n, max - 8, text);
+    }
     ids[n++] = IM_END;
     n = encode_into(ids, n, max, "\n");
     return n;
@@ -885,7 +904,7 @@ static int system_ids(uint32_t* ids, int max) {
 // something does: a conversation from position 0, the API, or one that reaches the copy's block). The MTP head's cache
 // keeps the prompt's pairs too, until it is loaded again after voice mode (spec_epoch): then it follows the
 // conversation from the end of the prompt (spec_follow).
-static uint32_t snap_ids[2560];
+static uint32_t snap_ids[SYS_IDS];
 static int snap_ids_n, snap_epoch, spec_epoch;
 static int snap_off;   // /data/garlic_snap.txt = 0: no saved state, the prompt read with the first question (as 1.21)
 
@@ -913,7 +932,7 @@ static int sys_restore(void) {
 // A new conversation (pos 0): pos = the end of the system prompt, from the saved state when it is this prompt's, else
 // read now (and its state saved for the next one). With no instructions the conversation starts at 0.
 static void sys_prime(void) {
-    sys_n = system_ids(sys_ids, 2560);
+    sys_n = system_ids(sys_ids, SYS_IDS);
     ids_note(sys_ids, sys_n, 0, 0);
     sys_pre = 0;
     hist_n = hist_done = 0;
@@ -938,7 +957,7 @@ static void system_ahead(int tokens) {
         return;
     }
     if (sys_pre == 0) {
-        sys_n = system_ids(sys_ids, 2560);
+        sys_n = system_ids(sys_ids, SYS_IDS);
         ids_note(sys_ids, sys_n, 0, 0);
         if (!sys_n) return;   // (no instructions: nothing to read ahead)
         if (sys_restore() == 0) return;
@@ -977,12 +996,18 @@ static void code_pack_watch(void) {
 }
 #endif
 
-static void start_turn(const char* user_text) {
+// A turn: the user's text (model_text, which may hold attachments; shown is what the screen shows, NULL: no message
+// on screen), or with tool_turn the results of the reply's tool calls (tools.inc), which go back as a user turn of
+// <tool_response> blocks without a message of their own.
+static void start_turn_ex(const char* user_text, const char* shown, int tool_turn) {
 #ifdef GARLIC_27B
     code_pack_start(user_text);
 #endif
-    static uint32_t ids[8192];   // (with what is left of a thought turn's answer, hist_ids)
-    int n = 0, max = 8192, think = think_on && !in_voice_mode && eng.qwen35;
+    enum { TURN_IDS = 65536 };
+    static uint32_t ids[TURN_IDS];   // (with what is left of a thought turn's answer, hist_ids, and attachments)
+    int n = 0, max = TURN_IDS, think = think_on && !in_voice_mode && eng.qwen35;
+    if (!tool_turn) tools_round = 0;
+    tools_reply.n = 0, tools_in_call = 0;
     think_t_ask = now();
     sys_pre = 0;   // (a system prompt half read ahead is read again below)
     api_snap_n = 0;
@@ -1004,9 +1029,19 @@ static void start_turn(const char* user_text) {
         ids[n++] = IM_END;
         n = encode_into(ids, n, max, "\n");
     }
+    int room0 = 1024 + (think ? think_cap + 64 : 0);   // (a message never longer than the context leaves room for)
+    int lim = (int)eng.ctx_limit - room0 - sys_n - 64;
+    lim = lim < 256 ? 256 : lim;
+    lim = n + lim < max - 64 ? n + lim : max - 64;
     ids[n++] = IM_START;
-    n = encode_into(ids, n, max, "user\n");
-    n = encode_into(ids, n, max - 8, user_text);
+    if (tool_turn) {   // "user" then "\n<tool_response>\n...\n</tool_response>" per call (the tags as tokens)
+        n = encode_into(ids, n, max, "user");
+        n = api_encode_text(ids, n, lim, user_text);
+    } else {
+        n = encode_into(ids, n, max, "user\n");
+        n = encode_into(ids, n, lim, user_text);
+    }
+    if (n >= lim) say("turn: the message was cut to fit the context (%d tokens)", n);
     ids[n++] = IM_END;
     n = encode_into(ids, n, max, "\n");
     ids[n++] = IM_START;
@@ -1032,11 +1067,13 @@ static void start_turn(const char* user_text) {
 #endif
         Msg* note = msg_new(MSG_NOTE);
         msg_append(note, tr(S_CONTEXT_FULL), strlen(tr(S_CONTEXT_FULL)));
-        start_turn(user_text);
+        start_turn_ex(user_text, shown, tool_turn);
         return;
     }
-    Msg* m = msg_new(MSG_USER);
-    msg_append(m, user_text, strlen(user_text));
+    if (shown && !tool_turn) {
+        Msg* m = msg_new(MSG_USER);
+        msg_append(m, shown, strlen(shown));
+    }
     msg_new(MSG_AI);
     if (in_voice_mode) tts_new_reply();
     view.scroll = 0;
@@ -1076,6 +1113,7 @@ static void start_turn(const char* user_text) {
     if (!in_voice_mode) ts_start();   // (the chat screen's own thread draws the reply; voice mode has its own)
 }
 
+static void start_turn(const char* user_text) { start_turn_ex(user_text, user_text, 0); }
 
 // Test of the long context cache (shaders/attn.h ATTN_SPLIT, attn_tq.h), when /data/garlic_kvtest.txt says 1: a
 // prompt of more than max_seq / 2 tokens with one fact near the start and one past the middle (and, three >= 1, a
@@ -1365,12 +1403,20 @@ static void finish_turn(int ended_by_model) {
     }
 #endif
     if (think_turn) think_finish();
+    tools_after_reply(ended_by_model);   // (the reply's tool calls run; the model goes on with their results)
 }
 
 // A token of the reply on screen (only complete UTF-8 characters) and, after a reasoning, in the history.
 static void reply_token(uint32_t token) {
-    const uint8_t* bytes;
+    const uint8_t* bytes = NULL;
     int nb = tok_piece(&tok, token, &bytes);
+    if (tools_token(token, bytes, nb)) {   // (a tool call: kept for tools_after_reply, not shown)
+        if (think_turn) {   // (the answer may begin with the call: it is part of the answer kept for the history)
+            think_answer = 1;
+            if (hist_n < (int)(sizeof(hist_ids) / sizeof(hist_ids[0]))) hist_ids[hist_n++] = token;
+        }
+        return;
+    }
     if (think_turn) {   // the answer after the reasoning: not the blank lines after </think>; kept for the history
         if (!think_answer) {
             int blank = 1;
@@ -2614,6 +2660,9 @@ static void model_choose(void) {
 // breaks the heap. __lock checks threads_minus_1, the 4th int of __libc in this C library, and is a plain spin lock
 // (no futex), so turning it on before any thread starts is safe.
 #include "settings.inc"   // (1.21) OPTIONS: Settings
+#include "lite.inc"       // the models downloaded at the first start; updates
+#include "net_pages.inc"  // Settings > Tools, Settings > Updates
+#include "picker.inc"     // the touch pad: attach a file
 
 #ifndef GARLIC_27B
 static const char* app_version(void) { return GARLIC_VERSION; }   // (api_run.inc: the conversation on the disk)
@@ -2993,6 +3042,7 @@ int main(void) {
 #if !defined(GARLIC_4B) && !defined(GARLIC_27B)
     if (dual && (dual_failed || !dual_get())) dual_first(dual_failed);   // (the first time, or a 27B that did not start)
 #endif
+    lite_ensure_models();   // (a lite package: the weights downloaded the first time, lite.inc)
     model_choose();   // (only if the models folder has another model for it)
     loading((void*)tr(S_PREPARING), 0.0f, NULL);
     size_t tsize;
@@ -3085,6 +3135,7 @@ int main(void) {
                       DUAL_SELF == 27 ? "27b" : "9b", DUAL_SWITCH_SECS);
 #endif
     api_config();   // the OpenAI-compatible API (api.h), if it was left on; its jobs run in the loop below
+    tools_boot();   // MCP servers (on a thread of their own) and the vision service (tools.inc)
 #ifndef GARLIC_27B
     conv_config();
     conv_test();   // (a test aid: only with /data/garlic_convtest.txt)
@@ -3113,6 +3164,7 @@ int main(void) {
 #ifdef GARLIC_27B
     if (dual && dual_try_clear()) say("dual: the 27B is ready, its start-up marker is deleted (" DUAL_TRY_FILE ")");
 #endif
+    update_boot();   // (a newer release on GitHub: a note in the chat, lite.inc)
 
     uint32_t prev = 0;
     int scroll_held = 0;
@@ -3170,9 +3222,15 @@ int main(void) {
             need_close = 0;
             view.scroll = 0;
         }
-        else if (pressed & (ORBIS_PAD_BUTTON_R3 | ORBIS_PAD_BUTTON_TOUCH_PAD)) think_toggle();
+        else if (pressed & ORBIS_PAD_BUTTON_R3) think_toggle();
+        else if (pressed & ORBIS_PAD_BUTTON_TOUCH_PAD) {   // attach a file, then the question (picker.inc)
+            api_console_busy(1);
+            attach_and_ask();
+            prev = read_buttons();
+        }
         else if ((pressed & ORBIS_PAD_BUTTON_L3) && !(buttons & PAD_DIRS)) api_toggle();   // (not while scrolling)
         if (!generating && !(buttons & (ORBIS_PAD_BUTTON_UP | ORBIS_PAD_BUTTON_DOWN))) hist_ahead(8);
+        update_announce();
         if (!generating && inj_ask_ready) {   // (test aid: "ask" in /data/garlic_keys.txt)
             say("user wrote %d bytes (test file)", (int)strlen(inj_ask));
             start_turn(inj_ask);

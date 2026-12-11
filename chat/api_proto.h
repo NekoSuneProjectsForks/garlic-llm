@@ -32,7 +32,13 @@ typedef struct {
     size_t head_len;            // bytes of head (up to and including the blank line), once the head is whole
 } HttpRequest;
 
-#define API_MAX_BODY (1 << 20)    // the largest body the API reads (1 MiB)
+// The largest body the API reads: 8 MiB, for files and images in the messages (attach.c); 2 MiB in the 27B's lean
+// build, which has little system memory
+#ifdef GARLIC_LEAN
+#define API_MAX_BODY (2 << 20)
+#else
+#define API_MAX_BODY (8 << 20)
+#endif
 // Returns 1 when buf holds a whole request, 0 when more bytes are needed, -1 on a malformed request, or -2 if its
 // Content-Length is over API_MAX_BODY (req->content_length says how much the client sends).
 int api_http_parse(const char* buf, size_t len, HttpRequest* req);
@@ -66,6 +72,9 @@ void json_str_sb(const JNode* pool, int node, Sb* out);
 // The text of one chat message: its role (copied into role, NUL-terminated) and its content into out. Content may be
 // a string or an array of parts (their "text" parts are joined). Returns 0, or -1 if the message is malformed.
 int api_message(const JNode* pool, int msg, char* role, size_t rcap, Sb* out);
+// A content part that has no "text" (a file, an image: attach.c attach_part) written into out by this hook, if set;
+// it returns -1 for a part it does not know (left out). NULL: such parts are left out.
+extern int (*api_part_hook)(const JNode* pool, int part, Sb* out);
 // The reasoning switch a user message may end with: "/think" asks for reasoning in this reply, "/no_think" (or
 // "/nothink") for none. It is taken out of text, with the spaces before it. Returns 1, 0, or -1 if there is none.
 int api_think_switch(Sb* text);

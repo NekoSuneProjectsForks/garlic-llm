@@ -2776,6 +2776,27 @@ void draw_loading(float frac, const char* what) {
 #endif
 }
 
+// (lite package) A download or a question about one: a title, a bar when frac >= 0, two lines under it and a line of
+// buttons at the bottom
+void draw_download(float frac, const char* title, const char* line1, const char* line2, const char* buttons) {
+    plain_background();
+    brand_block(240);
+    int cx = SCREEN_W / 2, y = 560, w = 640;
+    if (title) draw_center(&font_big, cx, y - 70, title, C_TEXT);
+    if (frac >= 0) {
+        rrect(cx - w / 2, y, w, 10, 5, 0x12264A, 255);
+        int fw = (int)(w * clamp01(frac));
+        if (fw > 0) rrect(cx - w / 2, y, fw < 10 ? 10 : fw, 10, 5, C_ACCENT, 255);
+    }
+    if (line1) draw_center(&font_small, cx, y + 34, line1, C_TEXT_DIM);
+    if (line2) draw_center(&font_small, cx, y + 70, line2, C_TEXT_DIM);
+    if (buttons) {
+        int by = SCREEN_H - 72;
+        fill(cx - 300, by - 22, 600, 1, C_LINE);
+        draw_center(&font_small, cx, by, buttons, C_TEXT);
+    }
+}
+
 int ui_error_other;
 
 void draw_error(const char* what) {

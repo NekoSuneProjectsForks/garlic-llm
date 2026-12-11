@@ -7,6 +7,7 @@
 // end-of-pipe event writes a label the CPU polls. Kernels come from assets/kernels.bin (shaders/qwen3.cl or,
 // for Qwen3.5, shaders/qwen35.cl, whose DeltaNet layers replace attention by conv + delta rule).
 
+#include "paths.h"
 #include "engine.h"
 #include "neo.h"
 
@@ -120,14 +121,20 @@ static void fail(Engine* e, const char* fmt, ...) {
 
 // Where a weights file is: inside the package (/app0/models, the all-in-one PKG) or, with an app-only package, at the
 // path its index names (in /data). The first one that exists; path (129 bytes or more) is rewritten in place.
+// A weights file where it is: in the package (/app0/models), in GARLIC_MODELS (where the lite packages download them,
+// paths.h), or where the .idx files say (/data, as the original app keeps them)
 static void weights_locate(char* path) {
     const char* base = strrchr(path, '/');
-    char in_pkg[129];
-    snprintf(in_pkg, sizeof(in_pkg), "/app0/models/%s", base ? base + 1 : path);
-    int f = open(in_pkg, O_RDONLY);
-    if (f >= 0) {
-        close(f);
-        strcpy(path, in_pkg);
+    const char* const dirs[] = {"/app0/models", GARLIC_MODELS};
+    for (int i = 0; i < 2; i++) {
+        char p[129];
+        snprintf(p, sizeof(p), "%s/%s", dirs[i], base ? base + 1 : path);
+        int f = open(p, O_RDONLY);
+        if (f >= 0) {
+            close(f);
+            strcpy(path, p);
+            break;
+        }
     }
     say("weights: %s", path);
 }

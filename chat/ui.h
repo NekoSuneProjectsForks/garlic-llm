@@ -126,6 +126,8 @@ void msgs_drop_old(int keep);
 extern int ui_alloc_fail_every;   // (tests: every Nth allocation of the text fails)
 void draw_loading(float frac, const char* what);
 void draw_error(const char* what);
+// (lite package) a download screen: title, bar (frac < 0: none), two lines, the buttons' line (each may be NULL)
+void draw_download(float frac, const char* title, const char* line1, const char* line2, const char* buttons);
 extern int ui_error_other;   // (main.c show_error, the package with both models) its footer: Cross opens the other one
 // The models folder (main.c): the list of models to start (names[0] is the built-in one), a smaller line under each
 // name (notes), sel selected; then, for a chosen model that cannot be used, its name and the file at fault (detail).

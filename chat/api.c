@@ -53,6 +53,7 @@ _Static_assert(sizeof(ApiSockaddrIn) == sizeof(OrbisNetSockaddr), "sockaddr size
 
 static OrbisPthreadMutex api_mu;
 static ApiJob *queue_head, *queue_tail;   // waiting for the main loop, oldest first
+int (*api_garlic_hook)(const char* method, const char* path, const char* body, size_t n, Sb* out);
 static int jobs;                // chat jobs queued or being answered (api_done counts one off)
 static size_t job_bytes;        // their bodies, together
 static int answering;           // the main loop is answering one of them (api_take to api_done)
@@ -397,7 +398,7 @@ static int handle(int fd) {
     int r = read_request(fd, &buf, &len, &req);
     if (r == -2) {
         say("api: request refused: a body of %ld bytes, over %d", req.content_length, API_MAX_BODY);
-        reply_json_error(fd, 413, "Payload Too Large", "The request body is larger than 1 MiB, the most the API reads.",
+        reply_json_error(fd, 413, "Payload Too Large", "The request body is larger than the API reads (8 MiB; 2 MiB with the 27B).",
                          "invalid_request_error", "request_too_large");
         drain(fd, req.content_length - (long)(len - req.head_len));
         return 0;
@@ -471,6 +472,18 @@ static int handle(int fd) {
         int queued_it = serve_chat(fd, &req);   // (the job has its own copy of the body)
         free(buf);
         return queued_it;
+    } else if (api_garlic_hook && !strncmp(req.path, "/garlic/", 8)) {
+        Sb s;
+        sb_init(&s);
+        int st = api_garlic_hook(req.method, req.path, req.body, req.body_len, &s);
+        if (st && !s.oom) {
+            reply(fd, st, st == 200 ? "OK" : st == 400 ? "Bad Request" : st == 404 ? "Not Found" : "Service Unavailable",
+                  "application/json", s.p ? s.p : "{}", s.p ? s.n : 2);
+        } else {
+            say("api: no such endpoint: %s %s", req.method, req.path);
+            reply_json_error(fd, 404, "Not Found", "No such endpoint.", "invalid_request_error", NULL);
+        }
+        sb_free(&s);
     } else {
         say("api: no such endpoint: %s %s", req.method, req.path);
         reply_json_error(fd, 404, "Not Found", "No such endpoint.", "invalid_request_error", NULL);
@@ -532,10 +545,8 @@ static int api_setup(void) {
         return -1;
     }
     r = sceNetInit();
-    if (r < 0) {
-        say("api: sceNetInit 0x%08X; the API stays off", r);
-        return -1;
-    }
+    if (r < 0)   // (already started, e.g. by net_http.c for the MCP servers or a download: the sockets work)
+        say("api: sceNetInit 0x%08X (going on)", r);
     no_sigpipe();
     scePthreadMutexInit(&api_mu, NULL, "garlic_api");
     cfg_init();

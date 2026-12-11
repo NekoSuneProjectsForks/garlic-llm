@@ -7,8 +7,15 @@
 
 #include <stddef.h>
 
+#include "api_proto.h"
+
 #ifndef API_PORT                  // (the PC test server, tests/api_host/server.c, picks its own)
 #define API_PORT 8080
+// Other endpoints under /garlic/ (tools.inc: /garlic/mcp/tools and /garlic/mcp/call), answered on the server's thread
+// after the key is checked: the hook writes the JSON answer to out and returns its HTTP status, or 0 if the path is
+// not one of its own. NULL: none.
+extern int (*api_garlic_hook)(const char* method, const char* path, const char* body, size_t n, Sb* out);
+
 #endif
 
 typedef struct ApiJob {
@@ -60,5 +67,10 @@ int api_set_key(const char* key);
 // (1.21) What GET /garlic/ui answers (a JSON object: the theme's colours and the language, for the web chat that GET /
 // serves); main.c sets it again when the theme or the language changes.
 void api_set_ui(const char* json);
+
+// Other endpoints under /garlic/ (tools.inc: /garlic/mcp/tools and /garlic/mcp/call), answered on the server's thread
+// after the key is checked: the hook writes the JSON answer to out and returns its HTTP status, or 0 if the path is
+// not one of its own. NULL: none.
+extern int (*api_garlic_hook)(const char* method, const char* path, const char* body, size_t n, Sb* out);
 
 #endif

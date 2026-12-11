@@ -1,0 +1,124 @@
+# Publishes the model files that the lite packages download at their first start (chat/lite.inc), once per model
+# version: Actions > Publish model files > Run workflow.
+#
+# The weights come out of the official packages on Hugging Face (garlic-llm/garlic-llm-ps4), which are fake PKGs
+# that LibOrbisPkg's PkgTool opens with the toolchain's default passcode. Each weights file is split into parts under
+# GitHub's 2 GiB limit for release files; manifest.json lists every file with its size, its SHA-256 and its parts'.
+# The release is marked as a pre-release and not "latest", so the app's update check never takes it for an update.
+name: Publish model files
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (the app looks for models-1.22: chat/lite.inc MODELS_TAG)"
+        required: true
+        default: "models-1.22"
+      pkg_9b_url:
+        description: "Official 9B package"
+        required: true
+        default: "https://huggingface.co/garlic-llm/garlic-llm-ps4/resolve/main/Garlic-LLM-9B-1.22.pkg"
+      pkg_9b_sha256:
+        required: true
+        default: "dcfbb87dbaf1a62b245af4ca0482718dd7a13d8b0652c372d18c4d6dd517c2bc"
+      pkg_27b_url:
+        description: "Official 27B package"
+        required: true
+        default: "https://huggingface.co/garlic-llm/garlic-llm-ps4/resolve/main/Garlic-LLM-27B-1.22.pkg"
+      pkg_27b_sha256:
+        required: true
+        default: "e4803c71c9f52ca0ab6426f6e90726ea36cbeea4b8d51493a7e25555f1a131b8"
+
+permissions:
+  contents: write
+
+jobs:
+  models:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      WORK: /mnt/garlic
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache the toolchain
+        uses: actions/cache@v4
+        with:
+          path: toolchain
+          key: ps4-toolchain-${{ hashFiles('.github/scripts/setup-toolchain.sh') }}
+
+      - name: Set up the toolchain (for PkgTool)
+        run: ./.github/scripts/setup-toolchain.sh
+
+      - name: Room on the runner's second disk
+        run: |
+          sudo mkdir -p "$WORK/parts" && sudo chown -R "$USER" "$WORK"
+          df -h / /mnt
+
+      - name: Extract and split the weights
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/toolchain/openssl11
+          DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+          PKG_9B: ${{ inputs.pkg_9b_url }}
+          SUM_9B: ${{ inputs.pkg_9b_sha256 }}
+          PKG_27B: ${{ inputs.pkg_27b_url }}
+          SUM_27B: ${{ inputs.pkg_27b_sha256 }}
+        run: |
+          set -euo pipefail
+          TOOL="$PWD/toolchain/OpenOrbis/PS4Toolchain/bin/linux/PkgTool.Core"
+          one() {   # url sha256
+            echo "== $1"
+            curl -fL --retry 5 -o "$WORK/app.pkg" "$1"
+            echo "$2  $WORK/app.pkg" | sha256sum -c -
+            rm -rf "$WORK/x"
+            "$TOOL" pkg_extract --passcode 00000000000000000000000000000000 "$WORK/app.pkg" "$WORK/x"
+            rm "$WORK/app.pkg"
+            ls -l "$WORK/x/uroot/models"
+            for f in "$WORK"/x/uroot/models/*.bin; do
+              n=$(basename "$f")
+              [ -e "$WORK/parts/$n.done" ] && continue   # (the two packages share the dictation's files)
+              split -b 1900M -d -a 1 "$f" "$WORK/parts/$n.part"
+              sha256sum "$f" | cut -d' ' -f1 > "$WORK/parts/$n.sha256"
+              stat -c %s "$f" > "$WORK/parts/$n.size"
+              touch "$WORK/parts/$n.done"
+              rm "$f"
+            done
+            rm -rf "$WORK/x"
+          }
+          one "$PKG_9B" "$SUM_9B"
+          one "$PKG_27B" "$SUM_27B"
+          python3 - <<'EOF'
+          import hashlib, json, os, re
+          d = os.environ["WORK"] + "/parts"
+          files = []
+          for done in sorted(f for f in os.listdir(d) if f.endswith(".done")):
+              name = done[:-5]
+              parts = sorted((p for p in os.listdir(d) if re.fullmatch(re.escape(name) + r"\.part\d", p)),
+                             key=lambda p: int(p[-1]))
+              entry = {"name": name, "size": int(open(f"{d}/{name}.size").read()),
+                       "sha256": open(f"{d}/{name}.sha256").read().strip(), "parts": []}
+              for p in parts:
+                  h = hashlib.sha256()
+                  with open(f"{d}/{p}", "rb") as fh:
+                      for b in iter(lambda: fh.read(1 << 22), b""):
+                          h.update(b)
+                  entry["parts"].append({"name": p, "size": os.path.getsize(f"{d}/{p}"), "sha256": h.hexdigest()})
+              assert sum(p["size"] for p in entry["parts"]) == entry["size"], name
+              files.append(entry)
+          json.dump({"version": "1.22", "files": files}, open(f"{d}/manifest.json", "w"), indent=1)
+          print(json.dumps(files, indent=1))
+          EOF
+
+      - name: Publish the release
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          cd "$WORK/parts"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Model files ($TAG)" \
+            --notes "Model files for the lite packages: the app downloads them at its first start (chat/lite.inc). Converted weights from the official Garlic LLM packages; each keeps its own licence (CREDITS.md)." \
+            --prerelease --latest=false --target "$GITHUB_SHA"
+          for p in *.part* manifest.json; do
+            gh release upload "$TAG" "$p" --clobber
+          done
