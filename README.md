@@ -65,7 +65,7 @@ Without this file, an image is still attached, but the model is told it cannot s
 2. Open it. It lists the model files it is missing and their size (about 6 GB for the 9B). ✕ downloads them. ○ stops, and the next start goes on from where it stopped.
 3. The models come from this fork's `models-1.22` release. *Actions → Publish model files* makes that release from the official packages. To download from your own machine instead, serve the same files (`manifest.json` and the parts) over HTTP and put its base URL in `/data/GarlicLLM/models_url.txt`.
 
-Downloaded models go to `/data/GarlicLLM/models/`, and this fork's other files live in `/data/GarlicLLM/` too (`mcp.json`, `vision.json`, `files/`, `models_url.txt`). Model files you already have in `/data/GarlicLLM/models/` or in `/data/` (where the original app keeps them) are used as they are, and nothing is downloaded for them.
+Downloads and checkpoints are kept in `/data/GarlicLLM/Download/`. Each complete model is checked against its size and SHA-256 before moving into `/data/GarlicLLM/models/`. Only missing models and parts are downloaded; interrupted downloads resume, including progress left by older builds in the models folder. This fork's other files live in `/data/GarlicLLM/` too (`mcp.json`, `vision.json`, `files/`, `models_url.txt`). Model files you already have in `/data/GarlicLLM/models/` or in `/data/` (where the original app keeps them) are used as they are, and nothing is downloaded for them.
 
 ### Build on Linux
 

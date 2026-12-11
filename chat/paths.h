@@ -6,5 +6,6 @@
 
 #define GARLIC_DIR "/data/GarlicLLM"
 #define GARLIC_MODELS GARLIC_DIR "/models"   // the weights (the engine also looks in /app0/models and, as before, /data)
+#define GARLIC_DOWNLOAD GARLIC_DIR "/Download"   // incomplete downloads and verification; ready models move to models/
 
 #endif

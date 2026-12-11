@@ -4,9 +4,9 @@
 // files this program needs are looked for in the package (/app0/models), GARLIC_MODELS and /data, as the engine does. If any is
 // missing, the app offers to download them: MODELS_BASE/manifest.json lists each file with its size, SHA-256 and the
 // parts it is split into (GitHub release files hold up to 2 GiB; .github/workflows/models.yml makes them from the
-// official packages). Each part is downloaded into GARLIC_MODELS/<file>.dl, checked against its sum, and the download goes on
+// official packages). Each part is staged in GARLIC_DOWNLOAD, checked against its sum, and the download goes on
 // from where it stopped if the app closes (the count of checked parts is in <file>.dl.ok). Once whole, the file
-// takes its place in GARLIC_MODELS. A mirror on the local network (any web server with the same files) can be named in
+// is checked against the whole-file SHA-256 before moving into GARLIC_MODELS. A mirror on the local network can be named in
 // MODELS_URL_FILE, one line with its base URL.
 //
 // Updates. GitHub's API says which release of GARLIC_REPO is the latest; when it is newer than this program a note
@@ -57,7 +57,10 @@ static int lite_have(const char* name) {
     for (int i = 0; i < 3; i++) {
         char p[160];
         snprintf(p, sizeof(p), "%s/%s", dirs[i], name);
-        if (file_size(p) > 0) return 1;
+        if (file_size(p) > 0) {
+            say("lite: using installed model %s", p);
+            return 1;
+        }
     }
     return 0;
 }
@@ -215,21 +218,67 @@ static void write_int_file(const char* path, int v) {
     }
 }
 
-// One file: its parts after the ones already checked. Each part is downloaded into <file>.dl.part (from where it
+// Bring an older build's download state into Download without mixing two separate attempts.
+static int lite_migrate_download(const char* name, char* err, size_t errn) {
+    const char* const suffix[] = {".dl", ".dl.ok", ".dl.part"};
+    char src[3][200], dst[3][200];
+    int moved[3] = {0};
+    for (int i = 0; i < 3; i++) {
+        snprintf(src[i], sizeof(src[i]), GARLIC_MODELS "/%s%s", name, suffix[i]);
+        snprintf(dst[i], sizeof(dst[i]), GARLIC_DOWNLOAD "/%s%s", name, suffix[i]);
+        if (file_size(dst[i]) >= 0) return 0;   // the new staging folder already has this attempt
+    }
+    for (int i = 0; i < 3; i++) {
+        if (file_size(src[i]) < 0) continue;
+        if (rename(src[i], dst[i])) {
+            for (int j = i - 1; j >= 0; j--)
+                if (moved[j] && rename(dst[j], src[j])) say("lite: could not restore %s", src[j]);
+            snprintf(err, errn, "Cannot move the existing download of %s into " GARLIC_DOWNLOAD, name);
+            return -1;
+        }
+        moved[i] = 1;
+    }
+    return 0;
+}
+
+// One file: its parts after the ones already checked. Each part is downloaded into Download/<file>.dl.part (from where it
 // stopped), checked, then appended to <file>.dl. pr->done_before: the bytes of the files before this one. Returns 0,
 // 1 if stopped, -1 on an error (err).
 static int lite_get_file(const char* base, const LiteFile* f, LiteProgress* pr, char* err, size_t errn) {
+    if (lite_have(f->name)) return 0;   // recheck before downloading; another file may have finished since the prompt
     char tmp[160], okf[168], part[168], dst[160];
     mkdir(GARLIC_DIR, 0777);
     mkdir(GARLIC_MODELS, 0777);
-    snprintf(tmp, sizeof(tmp), GARLIC_MODELS "/%s.dl", f->name);
+    mkdir(GARLIC_DOWNLOAD, 0777);
+    if (lite_migrate_download(f->name, err, errn)) return -1;
+    snprintf(tmp, sizeof(tmp), GARLIC_DOWNLOAD "/%s.dl", f->name);
     snprintf(okf, sizeof(okf), "%s.ok", tmp);
     snprintf(part, sizeof(part), "%s.part", tmp);
     snprintf(dst, sizeof(dst), GARLIC_MODELS "/%s", f->name);
     int checked = read_int_file(okf);
+    if (checked < 0 || checked > f->n_parts) checked = 0;
     uint64_t off = 0;
     for (int i = 0; i < checked && i < f->n_parts; i++) off += f->parts[i].size;
     if (file_size(tmp) < (int64_t)off) checked = 0, off = 0;   // (the file and its count disagree: from the start)
+    // A close or crash may leave complete parts in .dl before their checkpoint was saved. Verify and reuse
+    // those bytes before truncating anything or making another download request.
+    int64_t cached = file_size(tmp);
+    while (checked < f->n_parts && cached >= 0) {
+        const LitePart* p = &f->parts[checked];
+        if (!p->size || !p->sha[0] || (uint64_t)cached < off + p->size) break;
+        char sum[65];
+        draw_download(-1, "Checking downloaded models", f->name, NULL, NULL);
+        present();
+        if (sha256_file(tmp, off, p->size, sum, NULL, NULL)) {
+            snprintf(err, errn, "Cannot read %s for verification; downloaded bytes kept for retry", tmp);
+            return -1;
+        }
+        if (strcmp(sum, p->sha)) break;
+        off += p->size;
+        checked++;
+        write_int_file(okf, checked);
+        say("lite: recovered %s from disk", p->name);
+    }
     uint64_t before = pr->done_before;
     for (int i = checked; i < f->n_parts; i++) {
         const LitePart* p = &f->parts[i];
@@ -247,7 +296,7 @@ static int lite_get_file(const char* base, const LiteFile* f, LiteProgress* pr, 
             int64_t ph = file_size(part);
             uint64_t from = ph > 0 && (uint64_t)ph <= p->size ? (uint64_t)ph : 0;
             pr->done_before = before + off;
-            snprintf(pr->what, sizeof(pr->what), "%s", f->name);
+            snprintf(pr->what, sizeof(pr->what), "%s", p->name);
             int r = from < p->size ? http_download(url, part, from, lite_progress, pr, err, errn) : 0;
             pr->done_before = before;
             if (r) return r;
@@ -264,36 +313,58 @@ static int lite_get_file(const char* base, const LiteFile* f, LiteProgress* pr, 
             if (!p->sha[0]) break;
             draw_download(-1, "Checking", f->name, NULL, NULL);
             present();
-            if (sha256_file(part, 0, p->size, sum, NULL, NULL) == 0 && !strcmp(sum, p->sha) &&
-                file_size(part) == (int64_t)p->size)
+            if (sha256_file(part, 0, p->size, sum, NULL, NULL)) {
+                snprintf(err, errn, "Cannot read %s for verification; downloaded bytes kept for retry", part);
+                say("lite: %s", err);
+                return -1;
+            }
+            if (!strcmp(sum, p->sha) && file_size(part) == (int64_t)p->size)
                 break;
-            say("lite: %s part %d: its sum does not match (%s)", f->name, i + 1, sum);
+            say("lite: %s (%s): checksum mismatch; expected %s, got %s", f->name, p->name, p->sha, sum);
             unlink(part);
             if (attempt) {
-                snprintf(err, errn, "%s: part %d is damaged on the server (its checksum does not match)", f->name, i + 1);
+                snprintf(err, errn, "%s: %s failed checksum verification twice; check the download source",
+                         f->name, p->name);
                 return -1;
             }
         }
         int in = open(part, O_RDONLY), out = open(tmp, O_WRONLY);   // the part onto the file
         int ok = in >= 0 && out >= 0 && lseek(out, (off_t)off, SEEK_SET) == (off_t)off;
         static uint8_t buf[1 << 20];
-        for (ssize_t k; ok && (k = read(in, buf, sizeof(buf))) > 0;) ok = write(out, buf, (size_t)k) == k;
+        ssize_t k = 0;
+        uint64_t copied = 0;
+        while (ok && (k = read(in, buf, sizeof(buf))) > 0) {
+            ok = write(out, buf, (size_t)k) == k;
+            if (ok) copied += (uint64_t)k;
+        }
+        if (k < 0 || copied != p->size) ok = 0;
         if (in >= 0) close(in);
         if (out >= 0) close(out);
         if (!ok) {
             snprintf(err, errn, "cannot write %s: is the disk full?", tmp);
             return -1;
         }
-        unlink(part);
         off += p->size;
         write_int_file(okf, i + 1);
+        unlink(part);
     }
     if ((uint64_t)file_size(tmp) != f->size) {
         snprintf(err, errn, "%s has %lld bytes instead of %llu", f->name, (long long)file_size(tmp),
                  (unsigned long long)f->size);
         return -1;
     }
-    unlink(dst);
+    char sum[65];
+    draw_download(-1, "Verifying the complete model", f->name, NULL, NULL);
+    present();
+    if (!f->sha[0] || sha256_file(tmp, 0, f->size, sum, NULL, NULL)) {
+        snprintf(err, errn, "Cannot verify the complete %s; download kept in " GARLIC_DOWNLOAD, f->name);
+        return -1;
+    }
+    if (strcmp(sum, f->sha)) {
+        say("lite: %s: full checksum mismatch; expected %s, got %s", f->name, f->sha, sum);
+        snprintf(err, errn, "%s failed its complete-file checksum; download kept in " GARLIC_DOWNLOAD, f->name);
+        return -1;
+    }
     if (rename(tmp, dst)) {
         snprintf(err, errn, "cannot move %s into place", f->name);
         return -1;

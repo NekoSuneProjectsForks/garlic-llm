@@ -56,6 +56,7 @@ jobs:
       - name: Host tests
         run: |
           mkdir -p build
+          python3 tests/lite_download_test.py
           gcc -std=c99 -Wall -Wextra -g -fsanitize=address,undefined -I chat tests/api_proto_test.c chat/api_proto.c -o build/api_proto_test
           ./build/api_proto_test
           gcc -std=gnu99 -Wall -g -fsanitize=address,undefined -I chat tests/attach_test.c chat/attach.c chat/sha256.c chat/mcp.c chat/vision.c chat/api_proto.c -o build/attach_test

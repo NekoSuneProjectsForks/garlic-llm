@@ -222,6 +222,21 @@ int http_download(const char* url, const char* path, uint64_t from, HttpProgress
         snprintf(err, errn, "the server answered %d", status);
         goto done;
     }
+    if (status == 206) {
+        // Never append a different range to an existing part: it would only fail the checksum much later.
+        char* hdr = NULL;
+        size_t hn = 0;
+        char range[128] = "";
+        unsigned long long start = 0, end = 0, size = 0;
+        if (sceHttpGetAllResponseHeaders(req, &hdr, &hn) >= 0 && hdr)
+            header_value(hdr, hn, "Content-Range", range, sizeof(range));
+        if (sscanf(range, "bytes %llu-%llu/%llu", &start, &end, &size) != 3 ||
+            start != from || end < start || end >= size) {
+            snprintf(err, errn, "server returned an invalid resume range (%.100s); partial file kept", range);
+            goto done;
+        }
+        total = size;
+    }
     if (status == 200) {
         if (from) say("http: server ignored resume at %llu bytes; restarting %.200s", (unsigned long long)from, url);
         have = 0;   // (the server sends the whole file: it starts again)
@@ -229,7 +244,7 @@ int http_download(const char* url, const char* path, uint64_t from, HttpProgress
     {
         int res = 0;
         size_t len = 0;
-        if (sceHttpGetResponseContentLength(req, &res, &len) >= 0 && res == ORBIS_HTTP_CONTENTLEN_EXIST)
+        if (!total && sceHttpGetResponseContentLength(req, &res, &len) >= 0 && res == ORBIS_HTTP_CONTENTLEN_EXIST)
             total = have + len;
     }
     fd = open(path, O_WRONLY | O_CREAT, 0666);
