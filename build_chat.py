@@ -19,6 +19,9 @@ Run: python build_chat.py           -> build/chat/IV0000-PSAI00001_00-PS4LOCALAI
                                        16 MiB of screen copies instead of 32 (the other two copies in malloc), 16 MiB
                                        left to the system's dialogs instead of 32, 2 MiB of kernel arguments instead
                                        of 4 (16 tokens per submission without the batched prompt) (GARLIC_LEAN)
+     GARLIC_VERSION=1.23 (environment) -> the version the package and the app say (the update check compares it with
+                                       the latest release); GARLIC_REPO=owner/name (or GITHUB_REPOSITORY, as in GitHub
+                                       Actions) -> where the app looks for updates and the lite package's models
      --flex=N                       -> the program declares its memory (chat/mem/mem_param.c): N MiB of flexible memory
                                        (system RAM) and the extended memory, so the direct memory (the GPU's) is
                                        5248 - (N + 64) MiB on a base PS4 instead of 4608. The 9B does it by default with
@@ -44,6 +47,11 @@ OUT = ROOT / "build" / "chat"
 PKGDIR = OUT / "pkg"
 B27 = "--27b" in sys.argv
 DUAL = "--dual" in sys.argv
+# The fork's releases (lite.inc): its version, checked against the latest release, and its repository
+APP_VERSION = os.environ.get("GARLIC_VERSION", "").strip().lstrip("v") or None
+APP_REPO = (os.environ.get("GARLIC_REPO") or os.environ.get("GITHUB_REPOSITORY") or "").strip() or None
+if APP_VERSION and not all(p.isdigit() for p in APP_VERSION.split(".")[:2]) or APP_VERSION and len(APP_VERSION.split(".")) != 2:
+    sys.exit("GARLIC_VERSION must look like 1.23 (the package's version has two numbers)")
 if DUAL and (B27 or "--4b" in sys.argv):
     sys.exit("--dual is the package with the 9B and the 27B: not with --27b or --4b")
 if "--4b" in sys.argv:
@@ -57,6 +65,8 @@ else:
     # plain "Garlic LLM": the home screen's name says which one is installed
     TITLE, VERSION, TITLE_ID, SUFFIX = ("Garlic LLM" if DUAL else "Garlic LLM 9B"), "1.22", "PSAI00001", "01"
     REMOTE = "/data/pkg/Garlic-LLM.pkg"
+if APP_VERSION:
+    VERSION = APP_VERSION
 if "--test" in sys.argv:
     TITLE, TITLE_ID, SUFFIX = TITLE.replace("Garlic LLM", "Garlic LLM test"), "PSAI00009", "09"
     REMOTE = "/data/pkg/Garlic-LLM-test.pkg"
@@ -117,7 +127,8 @@ MP_SOURCES = sorted([*(MP / "py").glob("*.c"), *(MP / "extmod").glob("*.c"), *(M
 MP_FLAGS = [f"-I{ROOT / 'chat' / 'py'}", f"-I{MP}", "-DNDEBUG", "-std=gnu99", "-fno-strict-aliasing",
             "-Wno-unused-function", "-Wno-unused-variable", "-Wno-unused-but-set-variable"]
 LIBS = ["-lc", "-lm", "-lkernel", "-lSceGnmDriver", "-lSceVideoOut", "-lScePad", "-lSceUserService", "-lSceSysmodule",
-        "-lSceImeDialog", "-lSceCommonDialog", "-lSceAudioIn", "-lSceAudioOut", "-lSceSystemService", "-lSceNet"]
+        "-lSceImeDialog", "-lSceCommonDialog", "-lSceAudioIn", "-lSceAudioOut", "-lSceSystemService", "-lSceNet",
+        "-lSceHttp", "-lSceSsl", "-lSceBgft", "-lSceAppInstUtil"]
 
 
 def compile_all(b27=B27, flex=FLEX_MIB, lean="--no-lean" not in sys.argv, objdir=OUT / "obj"):
@@ -134,6 +145,10 @@ def compile_all(b27=B27, flex=FLEX_MIB, lean="--no-lean" not in sys.argv, objdir
             model.append("-DGARLIC_LEAN")
         if flex:
             model.append(f"-DGARLIC_FLEX_MIB={flex}")   # (for the log: chat/main.c boot_report)
+        if APP_VERSION:
+            model.append(f'-DGARLIC_VERSION="{APP_VERSION}"')   # (settings.inc, lite.inc)
+        if APP_REPO:
+            model.append(f'-DGARLIC_REPO="{APP_REPO}"')
         jobs.append((src, objdir / (src.stem + ".o"), [*b.CFLAGS, *MP_FLAGS[:2], *model], True))
     if flex:
         jobs.append((MEM_PARAM, objdir / "mem_param.o", [*b.CFLAGS, f"-DFLEX_MIB={flex}"], True))

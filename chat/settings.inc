@@ -11,7 +11,9 @@
 
 #define SETTINGS_FILE "/data/garlic_settings.txt"
 #define PROMPT_FILE "/data/garlic_prompt.txt"
+#ifndef GARLIC_VERSION   // (build_chat.py sets it from GARLIC_VERSION, the version of the package)
 #define GARLIC_VERSION "1.22"
+#endif
 
 static int set_lang = -1;          // the interface's language (LANG_*), -1: the console's
 static int set_asr = -1;           // the dictation's (ASR_CHOICES), -1: the interface's
@@ -714,19 +716,28 @@ static void help_page(void) {
     }
 }
 
+static void tools_page(void);    // (net_pages.inc) MCP servers, the vision service
+static int upd_newer;            // (lite.inc) a newer release, its tag
+static char upd_tag[32];
+static void update_page(void);   // (net_pages.inc) updates of the app
+
 // OPTIONS on the chat screen. The model waits meanwhile (an API request too, as while one types).
 static void settings_run(void) {
     say("settings: open");
     int focus = 0;
     set_exit = 0;
     while (!set_exit) {
-        SetRow rows[6];
+        SetRow rows[8];
         int n = 0;
+        static char upd_v[48];
         if (dual)   // (the package with both models: which one runs; the app restarts with the other)
             rows[n++] = (SetRow){tr(S_DUAL_ROW), tr(S_DUAL_ROW_DESC), DUAL_SELF_NAME, SR_CHOICE, 0};
         rows[n++] = (SetRow){tr(S_OPT_APP), tr(S_OPT_APP_DESC), NULL, SR_PAGE, 0};
         rows[n++] = (SetRow){tr(S_OPT_CHAT), tr(S_OPT_CHAT_DESC), NULL, SR_PAGE, 0};
+        rows[n++] = (SetRow){"Tools", "MCP servers and the vision service for images", NULL, SR_PAGE, 0};
         rows[n++] = (SetRow){tr(S_OPT_API), tr(S_OPT_API_DESC), NULL, SR_PAGE, 0};
+        snprintf(upd_v, sizeof(upd_v), "%s", upd_newer ? upd_tag : "");
+        rows[n++] = (SetRow){"Updates", "New versions of the app", upd_v[0] ? upd_v : NULL, SR_PAGE, 0};
         rows[n++] = (SetRow){tr(S_OPT_REPORT), tr(S_OPT_REPORT_DESC), NULL, SR_PAGE, 0};
         rows[n++] = (SetRow){tr(S_OPT_HELP), tr(S_OPT_HELP_DESC), NULL, SR_PAGE, 0};
         int k = page_run(NULL, tr(S_SETTINGS), rows, n, &focus, NULL);
@@ -735,8 +746,10 @@ static void settings_run(void) {
         if (k < 0) dual_menu();
         else if (k == 0) app_page();
         else if (k == 1) chat_page();
-        else if (k == 2) api_page();
-        else if (k == 3) report_page();
+        else if (k == 2) tools_page();
+        else if (k == 3) api_page();
+        else if (k == 4) update_page();
+        else if (k == 5) report_page();
         else help_page();
     }
     set_exit = 0;

@@ -37,6 +37,7 @@ The text of the Apache License 2.0, under which Qwen3.5 and Ternary Bonsai 2.5 2
 | [OpenOrbis PS4 Toolchain](https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain): C library, start-up code and system modules linked into or packaged with the app | The OpenOrbis team | GPLv3 |
 | [QR Code generator library](https://www.nayuki.io/page/qr-code-generator-library) (`third_party/qrcodegen/`): the QR codes in Settings | Project Nayuki | MIT |
 | [sdefl](https://github.com/vurtun/lib) (`third_party/sdefl/`): compresses the log inside the report's QR code | Micha Mettke | MIT or public domain |
+| [sinfl](https://github.com/vurtun/lib) (`third_party/sdefl/sinfl.h`): reads compressed PDF streams and Word files that are attached | Micha Mettke | MIT or public domain |
 
 ## Data inside the app
 

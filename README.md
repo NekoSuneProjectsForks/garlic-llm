@@ -12,6 +12,69 @@ Garlic LLM is a homebrew app for the PlayStation 4. It runs [Qwen3.5-9B](https:/
 
 ![Garlic LLM answering a question on a PS4](docs/chat.png)
 
+## This fork: tools, attachments, lite packages and updates
+
+This fork ([NekoSuneProjectsForks/garlic-llm](https://github.com/NekoSuneProjectsForks/garlic-llm)) adds the following to 1.22. None of it has been tested on a console yet. Please send the log (`/data/ps4ai_log.txt`) when something goes wrong.
+
+| Feature | Details |
+|---|---|
+| **Lite packages** | The app alone, about 50 MB. At its first start it downloads the models it needs into `/data` (resumable, each part checked against its SHA-256). Updates after that are only the app. |
+| **Updates** | At start the app asks GitHub for this fork's latest release and adds a note to the chat when there is a newer one. *Settings → Updates* downloads that version's lite package and hands it to the console's installer. |
+| **Attachments** | **Touch pad** on the chat screen: pick a file (from `/data/garlic/files`, a USB drive or `/data`), then type your question about it. Code and text files of any kind (`.py`, `.js`, `.json`, `.md`, `.csv`, logs…) go to the model as text, and so does the text of PDF, Word (`.docx`) and PowerPoint (`.pptx`) files. Images go through the vision service (below). |
+| **Images** | The console's models read text only. A **vision service** on your network (Ollama with `qwen2.5vl` or `llava`, LM Studio, llama.cpp, OmniRoute, or any OpenAI-compatible API) describes each image, and Garlic's model reads that description. |
+| **MCP tools** | Garlic connects to MCP servers on your network (Streamable HTTP) and the model can call their tools, in the chat on the console, in the web chat and through the API. |
+| **API and web chat** | The API reads `file`, `input_file`, `image_url` and `input_image` content parts, and takes requests of up to 8 MiB (2 MiB with the 27B). The web chat has an attach button (paste and drag-and-drop work too) and a *Tools* switch. |
+| **GitHub Actions** | Every push builds the three lite packages and runs the host tests. *Run workflow* with *release* publishes them as a release, which the app's update check finds. |
+
+### Set up MCP servers
+
+Put them in `/data/garlic/mcp.json`, in the same form as Claude Desktop's and Cursor's files, then use *Settings → Tools → Connect again* (or restart the app):
+
+```json
+{
+  "mcpServers": {
+    "my-tools": { "url": "http://192.168.1.10:8000/mcp" },
+    "with-a-key": { "url": "https://mcp.example.com/mcp", "headers": { "Authorization": "Bearer <token>" } },
+    "off-for-now": { "url": "http://192.168.1.10:9000/mcp", "disabled": true }
+  }
+}
+```
+
+- Garlic speaks the **Streamable HTTP** transport. A server that only runs as a local program (stdio, the `command` kind) needs a bridge on a PC or a Raspberry Pi that serves it over HTTP. For example: `npx -y supergateway --stdio "npx -y @modelcontextprotocol/server-filesystem /srv" --outputTransport streamableHttp --port 8000`. Then use `http://<that machine>:8000/mcp` as its `url`.
+- *Settings → Tools* shows each server, how many tools it has, or why it did not connect. A 9B works best with a handful of tools (about 20 at most), and every tool's description takes up context.
+- `https://` works. If a server's certificate is newer than the console knows, *Check HTTPS certificates* can be turned off.
+- Clients of the API can use the console's tools too: `GET /garlic/mcp/tools` lists them in OpenAI's form, and `POST /garlic/mcp/call` with `{"name": "...", "arguments": {...}}` runs one. The web chat does this by itself.
+
+### Set up the vision service
+
+Put it in `/data/garlic/vision.json`:
+
+```json
+{ "url": "http://192.168.1.10:11434/v1", "model": "qwen2.5vl:7b" }
+```
+
+- `url` is an OpenAI-compatible base URL (`/chat/completions` is added) or the full chat completions URL.
+- `api_key` (optional) is sent as a Bearer token.
+- `prompt` (optional) changes what the vision model is asked.
+
+Without this file, an image is still attached, but the model is told it cannot see it.
+
+### The lite packages
+
+1. Install `Garlic-LLM-9B-lite.pkg`, `Garlic-LLM-27B-lite.pkg` or `Garlic-LLM-lite.pkg` (both models) from this fork's [releases](https://github.com/NekoSuneProjectsForks/garlic-llm/releases).
+2. Open it. It lists the model files it is missing and their size (about 6 GB for the 9B). ✕ downloads them. ○ stops, and the next start goes on from where it stopped.
+3. The models come from this fork's `models-1.22` release. *Actions → Publish model files* makes that release from the official packages. To download from your own machine instead, serve the same files (`manifest.json` and the parts) over HTTP and put its base URL in `/data/garlic/models_url.txt`.
+
+Model files you already have in `/data` (for example from FTP) are used as they are, and nothing is downloaded for them.
+
+### Build on Linux
+
+```bash
+./.github/scripts/setup-toolchain.sh         # OpenOrbis, Zig, OpenSSL 1.1 for PkgTool, third_party/
+export LD_LIBRARY_PATH=$PWD/toolchain/openssl11
+GARLIC_VERSION=1.23 python3 build_chat.py    # or --27b, --dual
+```
+
 ## What it does
 
 | Feature | Details |
@@ -57,6 +120,7 @@ Other firmware versions are not tested yet. If you try one, please [open an issu
 | Button | Action |
 |---|---|
 | ✕ | Type a message |
+| Touch pad | Attach a file, then type the question (this fork) |
 | OPTIONS | [Settings](#settings) (1.19 and 1.20: the console's keyboard) |
 | □ (hold) | Dictate a message; release to finish |
 | ○ | Stop the answer |
@@ -64,7 +128,7 @@ Other firmware versions are not tested yet. If you try one, please [open an issu
 | ↑ ↓ or left stick | Scroll |
 | L1 | Voice mode (the 9B) |
 | R1 | Run the Python program in the last answer (the 9B) |
-| R3 or touchpad | Think mode on / off |
+| R3 | Think mode on / off (the touch pad attaches a file in this fork) |
 | L3 | [API](#api) on / off |
 | L2 / R2 | Temperature down / up |
 

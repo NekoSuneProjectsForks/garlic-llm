@@ -397,6 +397,8 @@ void json_str_sb(const JNode* pool, int node, Sb* out) {
     }
 }
 
+int (*api_part_hook)(const JNode* pool, int part, Sb* out);
+
 int api_message(const JNode* pool, int msg, char* role, size_t rcap, Sb* out) {
     if (msg < 0 || pool[msg].type != J_OBJ) return -1;
     int r = json_get(pool, msg, "role");
@@ -416,10 +418,21 @@ int api_message(const JNode* pool, int msg, char* role, size_t rcap, Sb* out) {
         return 0;
     }
     if (pool[c].type != J_ARR) return -1;
+    int after_part = 0;   // the last thing written was an attachment: text after it starts on its own paragraph
     for (int part = pool[c].first; part >= 0; part = pool[part].next) {
         if (pool[part].type != J_OBJ) return -1;
         int t = json_get(pool, part, "text");
-        if (t >= 0 && pool[t].type == J_STR) json_str_sb(pool, t, out);
+        if (t >= 0 && pool[t].type == J_STR) {
+            if (after_part) sb_str(out, "\n\n");
+            json_str_sb(pool, t, out);
+            after_part = 0;
+        } else if (api_part_hook) {   // a file or an image (attach.c), apart from the text around it
+            size_t before = out->n;
+            if (before) sb_str(out, "\n\n");
+            if (api_part_hook(pool, part, out)) out->n = before;
+            else after_part = 1;
+            if (out->p) out->p[out->n] = 0;
+        }
     }
     return 0;
 }
